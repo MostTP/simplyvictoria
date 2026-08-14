@@ -1,13 +1,14 @@
-"use client";
-
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { useQuery } from "@apollo/client/react";
-import { gql } from "@apollo/client";
 import { ProductCard } from "@/components/product-ard";
-import { ArrowRight, Sparkles, Loader2 } from "lucide-react";
+import { ArrowRight, Sparkles } from "lucide-react";
 
-const GET_HOMEPAGE_DATA = gql`
+const WP_BASE_URL =
+  process.env.NEXT_PUBLIC_WP_URL?.replace(/\/$/, "") || "https://simplyvictoria1.com";
+const GRAPHQL_URL =
+  process.env.NEXT_PUBLIC_WP_GRAPHQL_URL || `${WP_BASE_URL}/graphql`;
+
+const GET_HOMEPAGE_DATA = `
   query GetHomepageData {
     products(first: 4) {
       nodes {
@@ -46,7 +47,7 @@ const GET_HOMEPAGE_DATA = gql`
         }
       }
     }
-    productCategories(first: 100) {
+    productCategories(first: 12) {
       nodes {
         databaseId
         name
@@ -59,6 +60,8 @@ const GET_HOMEPAGE_DATA = gql`
     }
   }
 `;
+
+export const revalidate = 60;
 
 interface WcProduct {
   databaseId: number;
@@ -80,14 +83,63 @@ interface WcCategory {
   image: { sourceUrl: string } | null;
 }
 
-export default function HomePage() {
-  const { data, loading, error } = useQuery<{
-    products: { nodes: WcProduct[] };
-    productCategories: { nodes: WcCategory[] };
-  }>(GET_HOMEPAGE_DATA);
+type HomepageData = {
+  products: { nodes: WcProduct[] };
+  productCategories: { nodes: WcCategory[] };
+};
+
+async function fetchHomepageData() {
+  const res = await fetch(GRAPHQL_URL, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ query: GET_HOMEPAGE_DATA }),
+    next: { revalidate: 60 },
+  });
+
+  if (!res.ok) {
+    throw new Error("Unable to load homepage data.");
+  }
+
+  const json = await res.json();
+  if (json.errors?.length) {
+    throw new Error(json.errors[0]?.message || "GraphQL returned an error.");
+  }
+
+  return json.data as HomepageData;
+}
+
+export default async function HomePage() {
+  let data: HomepageData | null = null;
+  let errorMessage: string | null = null;
+
+  try {
+    data = await fetchHomepageData();
+  } catch (error: unknown) {
+    errorMessage =
+      error && typeof error === "object" && "message" in error
+        ? String((error as { message?: unknown }).message)
+        : "Unable to load products.";
+  }
+
+  if (errorMessage) {
+    return (
+      <div className="mx-auto max-w-7xl px-4 py-32 text-center sm:px-6">
+        <p className="text-red-400">Unable to load products.</p>
+        <p className="mt-2 text-sm text-stone-500">{errorMessage}</p>
+        <Button
+          className="mt-6 bg-amber-500 text-stone-950 hover:bg-amber-400"
+          onClick={() => window.location.reload()}
+        >
+          Retry
+        </Button>
+      </div>
+    );
+  }
 
   const products =
-    data?.products?.nodes?.map((p) => {
+    data?.products?.nodes.map((p) => {
       const priceNum = parseFloat((p.price || "0").replace(/[^0-9.]/g, ""));
       const colorAttr = p.attributes?.nodes?.find((a) =>
         a.name.toLowerCase().includes("color")
@@ -112,36 +164,12 @@ export default function HomePage() {
     }) || [];
 
   const categories =
-    data?.productCategories?.nodes?.map((c) => ({
+    data?.productCategories?.nodes.map((c) => ({
       id: String(c.databaseId),
       name: c.name,
       description: c.count ? `${c.count} pieces` : "View collection",
       slug: c.slug,
     })) || [];
-
-  if (loading) {
-    return (
-      <div className="flex flex-col items-center justify-center py-40">
-        <Loader2 className="h-10 w-10 animate-spin text-amber-500" />
-        <p className="mt-4 text-sm text-stone-500">Loading collection...</p>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="mx-auto max-w-7xl px-4 py-32 text-center sm:px-6">
-        <p className="text-red-400">Unable to load products.</p>
-        <p className="mt-2 text-sm text-stone-500">{error.message}</p>
-        <Button
-          className="mt-6 bg-amber-500 text-stone-950 hover:bg-amber-400"
-          onClick={() => window.location.reload()}
-        >
-          Retry
-        </Button>
-      </div>
-    );
-  }
 
   return (
     <div>
@@ -149,7 +177,7 @@ export default function HomePage() {
       <section className="relative overflow-hidden border-b border-stone-800">
         <div className="absolute inset-0">
           <img
-            src="https://images.unsplash.com/photo-1596462502278-27bfdc403348?w=1600&q=80"
+            src="/hero.png"
             alt="Elegant fascinator"
             className="h-full w-full object-cover opacity-40"
           />
@@ -178,7 +206,7 @@ export default function HomePage() {
               <Link href="/shop?category=Bridal">
                 <Button
                   variant="outline"
-                  className="border-stone-700 bg-transparent px-8 text-sm tracking-wide text-stone-300 hover:border-amber-500/50 hover:text-amber-100"
+                  className="border-stone-200 bg-white px-8 text-sm tracking-wide text-stone-700 hover:border-amber-500/50 hover:text-amber-600"
                 >
                   Bridal Edit
                 </Button>
@@ -214,9 +242,9 @@ export default function HomePage() {
             ))}
           </div>
         ) : (
-          <div className="rounded-xl border border-stone-800 bg-stone-900 py-20 text-center text-stone-500">
-            <p className="font-serif text-lg">No products found.</p>
-            <p className="mt-1 text-sm">
+          <div className="rounded-xl border border-stone-200 bg-white py-20 text-center text-stone-600">
+            <p className="font-serif text-lg text-stone-900">No products found.</p>
+            <p className="mt-1 text-sm text-stone-500">
               Add products in your WordPress admin to see them here.
             </p>
           </div>
@@ -224,23 +252,23 @@ export default function HomePage() {
       </section>
 
       {/* Categories */}
-      <section className="border-t border-stone-800 bg-stone-900/30 py-20">
+      <section className="border-t border-stone-200 bg-slate-50 py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <div className="mb-12 text-center">
             <p className="mb-2 text-xs font-medium tracking-[0.2em] text-amber-500 uppercase">
               Shop by Occasion
             </p>
-            <h2 className="font-serif text-3xl font-semibold text-stone-50">
+            <h2 className="font-serif text-3xl font-semibold text-stone-900">
               Find Your Perfect Moment
             </h2>
           </div>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {categories.map((cat) => (
               <Link key={cat.id} href={`/shop?category=${cat.name}`}>
-                <div className="group relative overflow-hidden rounded-xl border border-stone-800 bg-stone-950 transition-colors hover:border-amber-800/50">
+                <div className="group relative overflow-hidden rounded-xl border border-stone-200 bg-white transition-colors hover:border-amber-500/50">
                   <div className="p-8 text-center">
-                    <Sparkles className="mx-auto mb-4 h-8 w-8 text-amber-600 transition-colors group-hover:text-amber-400" />
-                    <h3 className="font-serif text-xl font-medium text-stone-100">
+                    <Sparkles className="mx-auto mb-4 h-8 w-8 text-amber-600 transition-colors group-hover:text-amber-700" />
+                    <h3 className="font-serif text-xl font-medium text-stone-900">
                       {cat.name}
                     </h3>
                     <p className="mt-1 text-sm text-stone-500">
@@ -256,16 +284,16 @@ export default function HomePage() {
 
       {/* Craftsmanship Banner */}
       <section className="mx-auto max-w-7xl px-4 py-20 sm:px-6">
-        <div className="rounded-2xl border border-stone-800 bg-stone-900/50 p-8 sm:p-12">
+        <div className="rounded-2xl border border-stone-200 bg-slate-50 p-8 sm:p-12">
           <div className="grid items-center gap-10 lg:grid-cols-2">
             <div>
               <p className="mb-2 text-xs font-medium tracking-[0.2em] text-amber-500 uppercase">
                 Our Atelier
               </p>
-              <h2 className="font-serif text-3xl font-semibold text-stone-50">
+              <h2 className="font-serif text-3xl font-semibold text-stone-900">
                 Bespoke Craftsmanship
               </h2>
-              <p className="mt-4 leading-relaxed text-stone-400">
+              <p className="mt-4 leading-relaxed text-stone-600">
                 Every Victoria piece begins with premium sinamay, ethically
                 sourced feathers, and hand-dyed silk flowers. Our milliners
                 spend up to twelve hours on each headpiece, ensuring every

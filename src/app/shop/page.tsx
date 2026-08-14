@@ -15,6 +15,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  Sheet,
+  SheetTrigger,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { SlidersHorizontal, Loader2 } from "lucide-react";
 
 const GET_PRODUCTS = gql`
@@ -198,8 +205,8 @@ function ShopContent() {
 
   return (
     <div className="flex flex-col gap-8 lg:flex-row">
-      {/* Sidebar Filters */}
-      <aside className="w-full shrink-0 lg:w-64">
+      {/* Sidebar Filters (hidden on mobile) */}
+      <aside className="hidden lg:block w-full shrink-0 lg:w-64">
         <div className="rounded-xl border border-stone-800 bg-stone-900 p-5">
           <div className="mb-4 flex items-center gap-2 font-serif text-lg font-semibold text-stone-100">
             <SlidersHorizontal className="h-4 w-4 text-amber-500" />
@@ -258,16 +265,78 @@ function ShopContent() {
           <span className="text-sm text-stone-500">
             {filtered.length} piece{filtered.length !== 1 ? "s" : ""}
           </span>
-          <Select value={sort} onValueChange={(v) => setSort(v ?? "featured")}>
-            <SelectTrigger className="w-44 border-stone-800 bg-stone-900 text-stone-300">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent className="border-stone-800 bg-stone-900">
-              <SelectItem value="featured">Featured</SelectItem>
-              <SelectItem value="price-low">Price: Low to High</SelectItem>
-              <SelectItem value="price-high">Price: High to Low</SelectItem>
-            </SelectContent>
-          </Select>
+
+          <div className="flex items-center gap-3">
+            {/* Mobile: Filter sheet trigger */}
+            <Sheet>
+              <SheetTrigger className="lg:hidden inline-flex items-center gap-2 rounded-md border border-stone-800 bg-stone-900 px-3 py-2 text-sm text-stone-300">
+                <SlidersHorizontal className="h-4 w-4 text-amber-500" />
+                Filters
+              </SheetTrigger>
+              <SheetContent side="right" className="w-full max-w-md border-stone-800 bg-stone-900">
+                <SheetHeader>
+                  <SheetTitle className="font-serif text-lg text-stone-100">Filters</SheetTitle>
+                </SheetHeader>
+
+                <div className="p-5">
+                  <div className="mb-6">
+                    <h3 className="mb-3 text-xs font-medium tracking-widest text-stone-500 uppercase">
+                      Category
+                    </h3>
+                    <div className="space-y-2">
+                      {categories.map((cat) => (
+                        <div key={cat} className="flex items-center gap-2">
+                          <Checkbox
+                            id={`mobile-cat-${cat}`}
+                            checked={selectedCategories.includes(cat)}
+                            onCheckedChange={() => toggleCategory(cat)}
+                            className="border-stone-600 data-[state=checked]:border-amber-500 data-[state=checked]:bg-amber-500"
+                          />
+                          <Label htmlFor={`mobile-cat-${cat}`} className="text-sm text-stone-300">
+                            {cat}
+                          </Label>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <Separator className="mb-6 bg-stone-800" />
+
+                  <div>
+                    <h3 className="mb-3 text-xs font-medium tracking-widest text-stone-500 uppercase">
+                      Price
+                    </h3>
+                    <div className="space-y-2">
+                      {priceRanges.map((range) => (
+                        <div key={range.label} className="flex items-center gap-2">
+                          <Checkbox
+                            id={`mobile-price-${range.label}`}
+                            checked={selectedPrices.includes(range.label)}
+                            onCheckedChange={() => togglePrice(range.label)}
+                            className="border-stone-600 data-[state=checked]:border-amber-500 data-[state=checked]:bg-amber-500"
+                          />
+                          <Label htmlFor={`mobile-price-${range.label}`} className="text-sm text-stone-300">
+                            {range.label}
+                          </Label>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </SheetContent>
+            </Sheet>
+
+            <Select value={sort} onValueChange={(v) => setSort(v ?? "featured")}>
+              <SelectTrigger className="w-44 border-stone-800 bg-stone-900 text-stone-300">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent className="border-stone-800 bg-stone-900">
+                <SelectItem value="featured">Featured</SelectItem>
+                <SelectItem value="price-low">Price: Low to High</SelectItem>
+                <SelectItem value="price-high">Price: High to Low</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
         </div>
 
         {filtered.length > 0 ? (

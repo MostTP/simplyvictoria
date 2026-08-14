@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { loginUser } from "@/lib/auth";
 
@@ -42,6 +43,12 @@ export default function LoginPage() {
           Sign In
         </button>
       </form>
+      <p className="mt-4 text-sm text-zinc-400">
+        Don&apos;t have an account?{' '}
+        <Link href="/register" className="font-medium text-emerald-400 hover:text-emerald-300">
+          Create one
+        </Link>
+      </p>
     </div>
   );
 }

@@ -1,8 +1,13 @@
 import { ApolloClient, InMemoryCache, createHttpLink } from "@apollo/client";
 import { setContext } from "@apollo/client/link/context";
 
+const WP_BASE_URL =
+  process.env.NEXT_PUBLIC_WP_URL?.replace(/\/$/, "") || "https://simplyvictoria1.com";
+const GRAPHQL_URL =
+  process.env.NEXT_PUBLIC_WP_GRAPHQL_URL || `${WP_BASE_URL}/graphql`;
+
 const httpLink = createHttpLink({
-  uri: "/api/graphql", // Same origin — no CORS
+  uri: GRAPHQL_URL,
 });
 
 const authLink = setContext((_, { headers }) => {

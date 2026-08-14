@@ -18,10 +18,14 @@ export function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false);
 
   return (
-    <nav className="sticky top-0 z-50 border-b border-stone-800 bg-stone-950/80 backdrop-blur-md">
+    <nav className="sticky top-0 z-50 border-b border-stone-200 bg-white/95 backdrop-blur-md shadow-sm">
       <div className="mx-auto flex h-20 max-w-7xl items-center justify-between px-4 sm:px-6">
-        <Link href="/" className="font-serif text-2xl font-semibold tracking-widest text-amber-100">
-          VICTORIA
+        <Link href="/" className="flex items-center gap-2">
+          <img
+            src="/logo.png"
+            alt="Simplyvictoria Abeke"
+            className="h-18 w-48 object-contain"
+          />
         </Link>
 
         <div className="hidden items-center gap-10 md:flex">
@@ -29,7 +33,7 @@ export function Navbar() {
             <Link
               key={link.href}
               href={link.href}
-              className="text-sm font-medium tracking-wide text-stone-400 uppercase transition-colors hover:text-amber-200"
+              className="text-sm font-medium tracking-wide text-stone-700 uppercase transition-colors hover:text-amber-600"
             >
               {link.label}
             </Link>
@@ -37,18 +41,18 @@ export function Navbar() {
         </div>
 
         <div className="flex items-center gap-4">
-          <Button variant="ghost" size="icon" className="text-stone-400 hover:text-amber-100">
+          <Button variant="ghost" size="icon" className="text-stone-700 hover:text-amber-600">
             <Search className="h-5 w-5" />
           </Button>
 
           <Link href="/account">
-            <Button variant="ghost" size="icon" className="text-stone-400 hover:text-amber-100">
+            <Button variant="ghost" size="icon" className="text-stone-700 hover:text-amber-600">
               <User className="h-5 w-5" />
             </Button>
           </Link>
 
           <Link href="/cart">
-            <Button variant="ghost" size="icon" className="relative text-stone-400 hover:text-amber-100">
+            <Button variant="ghost" size="icon" className="relative text-stone-700 hover:text-amber-600">
               <ShoppingBag className="h-5 w-5" />
               {totalItems > 0 && (
                 <Badge className="absolute -right-1 -top-1 h-5 w-5 justify-center rounded-full border-0 bg-amber-500 p-0 text-[10px] font-bold text-stone-950">
@@ -60,13 +64,13 @@ export function Navbar() {
 
           <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
             <SheetTrigger className="md:hidden">
-              <Button variant="ghost" size="icon" className="text-stone-400">
+              <Button variant="ghost" size="icon" className="text-stone-700">
                 <Menu className="h-5 w-5" />
               </Button>
             </SheetTrigger>
-            <SheetContent side="right" className="w-80 border-stone-800 bg-stone-950">
+            <SheetContent side="right" className="w-80 border-stone-200 bg-white">
               <SheetHeader>
-                <SheetTitle className="font-serif text-xl text-amber-100">Menu</SheetTitle>
+                <SheetTitle className="font-serif text-xl text-stone-900">Menu</SheetTitle>
               </SheetHeader>
               <div className="mt-8 flex flex-col gap-6">
                 {navLinks.map((link) => (
@@ -74,7 +78,7 @@ export function Navbar() {
                     key={link.href}
                     href={link.href}
                     onClick={() => setMobileOpen(false)}
-                    className="font-serif text-lg text-stone-300 hover:text-amber-200"
+                    className="font-serif text-lg text-stone-700 hover:text-amber-600"
                   >
                     {link.label}
                   </Link>

@@ -12,13 +12,13 @@ export function ProductCard({ product }: { product: Product }) {
   return (
     <Card
       size="sm"
-      className="group overflow-hidden border-stone-800 bg-stone-900 pt-0 transition-all duration-300 hover:border-amber-800/50"
+      className="group overflow-hidden border-stone-200 bg-white pt-0 transition-all duration-300 hover:border-amber-300/70"
     >
       <Link href={`/product/${product.id}`} className="block">
         <img
           src={product.image}
           alt={product.name}
-          className="aspect-[3/4] w-full bg-stone-800 object-cover transition-transform duration-700 group-hover:scale-105"
+          className="aspect-[4/5] w-full bg-slate-100 object-cover transition-transform duration-700 group-hover:scale-105"
         />
       </Link>
       <CardContent className="p-3">
@@ -26,7 +26,7 @@ export function ProductCard({ product }: { product: Product }) {
           {product.category}
         </div>
         <Link href={`/product/${product.id}`}>
-          <h3 className="font-serif text-base font-medium leading-snug text-stone-100 transition-colors group-hover:text-amber-200">
+          <h3 className="font-serif text-base font-medium leading-snug text-stone-900 transition-colors group-hover:text-amber-600">
             {product.name}
           </h3>
         </Link>

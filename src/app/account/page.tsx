@@ -9,15 +9,14 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Separator } from "@/components/ui/separator";
 import { MapPin, Settings, Package, LogOut, Loader2 } from "lucide-react";
-import { orders } from "@/lib/data";
-import { validateToken, fetchCurrentUser, logout } from "@/lib/auth";
-
-const API_URL = "https://simplyvictoria1.com/wp-json";
+import { validateToken, fetchCurrentUser, logout, WP_API_URL } from "@/lib/auth";
+import { fetchUserOrders } from "@/lib/woo";
 
 export default function AccountPage() {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState("orders");
   const [user, setUser] = useState<any>(null);
+  const [orders, setOrders] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -43,6 +42,17 @@ export default function AccountPage() {
       }
 
       setUser(userData);
+
+      try {
+        const token = localStorage.getItem("jwt_token");
+        if (token) {
+          const userOrders = await fetchUserOrders(token);
+          setOrders(userOrders);
+        }
+      } catch (error) {
+        console.error("Failed to load orders", error);
+      }
+
       setLoading(false);
     }
 
@@ -66,7 +76,7 @@ export default function AccountPage() {
     if (!token) return;
 
     try {
-      const res = await fetch(`${API_URL}/wp/v2/users/me`, {
+      const res = await fetch(`${WP_API_URL}/wp/v2/users/me`, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${token}`,
@@ -172,42 +182,50 @@ export default function AccountPage() {
                 Order History
               </h2>
               <div className="grid gap-4">
-                {orders.map((order) => (
-                  <Card
-                    key={order.id}
-                    className="border-zinc-800 bg-zinc-900"
-                  >
-                    <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
-                      <div>
-                        <div className="flex items-center gap-3">
-                          <span className="font-mono font-medium text-white">
-                            {order.id}
-                          </span>
-                          <Badge className={statusColors[order.status]}>
-                            {order.status.charAt(0).toUpperCase() +
-                              order.status.slice(1)}
-                          </Badge>
-                        </div>
-                        <p className="mt-1 text-sm text-zinc-500">
-                          {order.items} items •{" "}
-                          {new Date(order.date).toLocaleDateString()}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-4">
-                        <span className="text-lg font-bold text-emerald-400">
-                          ${order.total}
-                        </span>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="border-zinc-700 bg-zinc-950 text-white hover:bg-zinc-800"
-                        >
-                          View
-                        </Button>
-                      </div>
+                {orders.length === 0 ? (
+                  <Card className="border-zinc-800 bg-zinc-900">
+                    <CardContent className="p-6 text-zinc-400">
+                      No orders found yet.
                     </CardContent>
                   </Card>
-                ))}
+                ) : (
+                  orders.map((order) => (
+                    <Card
+                      key={order.id}
+                      className="border-zinc-800 bg-zinc-900"
+                    >
+                      <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                          <div className="flex items-center gap-3">
+                            <span className="font-mono font-medium text-white">
+                              {order.id}
+                            </span>
+                            <Badge className={statusColors[order.status] || "bg-zinc-700 text-zinc-300"}>
+                              {order.status?.charAt(0).toUpperCase() +
+                                order.status?.slice(1)}
+                            </Badge>
+                          </div>
+                          <p className="mt-1 text-sm text-zinc-500">
+                            {order.items} items •{" "}
+                            {new Date(order.date).toLocaleDateString()}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-4">
+                          <span className="text-lg font-bold text-emerald-400">
+                            ${order.total}
+                          </span>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="border-zinc-700 bg-zinc-950 text-white hover:bg-zinc-800"
+                          >
+                            View
+                          </Button>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ))
+                )}
               </div>
             </TabsContent>
 
