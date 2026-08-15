@@ -22,8 +22,8 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="mx-auto max-w-md px-4 py-16">
-      <h1 className="mb-6 text-2xl font-bold ">Sign In</h1>
+    <div className="mx-auto max-w-md px-4 py-16 text-stone-50">
+      <h1 className="mb-6 text-2xl font-bold text-stone-500">Sign In</h1>
       {error && <p className="mb-4 text-red-400">{error}</p>}
       <form onSubmit={handleSubmit} className="space-y-4">
         <input
