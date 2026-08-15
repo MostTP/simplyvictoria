@@ -35,7 +35,7 @@ export function ProductCard({ product }: { product: Product }) {
         </div>
         <Button
           size="sm"
-          className="h-8 w-full bg-amber-500 text-xs text-stone-950 hover:bg-amber-400"
+          className="h-8 w-full bg-amber-500 px-8 py-5 text-[12px] text-stone-950 hover:bg-amber-400"
           onClick={() => addItem({ product, quantity: 1 })}
         >
           <ShoppingBag className="mr-1.5 h-3 w-3" />

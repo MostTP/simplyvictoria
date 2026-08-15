@@ -177,36 +177,36 @@ export default async function HomePage() {
       <section className="relative overflow-hidden border-b border-stone-800">
         <div className="absolute inset-0">
           <img
-            src="/hero.png"
+            src="./hero.png"
             alt="Elegant fascinator"
-            className="h-full w-full object-cover opacity-40"
+            className="h-full w-full object-cover"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-stone-950 via-stone-950/60 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-stone-900/60 to-transparent" />
         </div>
 
-        <div className="relative mx-auto max-w-7xl px-4 py-32 sm:px-6 sm:py-40">
+        <div className="relative mx-auto max-w-7xl px-4 py-32 sm:px-6 sm:py-40 z-10">
           <div className="max-w-2xl">
-            <p className="mb-4 text-xs font-medium tracking-[0.3em] text-amber-400 uppercase">
+            <p className="mb-4 text-xs font-medium tracking-[0.3em] text-amber-100 uppercase">
               Handcrafted in London
             </p>
-            <h1 className="font-serif text-5xl font-bold leading-tight text-stone-50 sm:text-7xl">
+            <h1 className="font-serif text-5xl font-bold leading-tight text-white sm:text-6xl">
               Exquisite Headpieces for Unforgettable Moments
             </h1>
-            <p className="mt-6 text-lg leading-relaxed text-stone-400">
+            <p className="mt-6 text-lg leading-relaxed text-stone-200">
               From Royal Ascot to intimate weddings, discover our curated
-              collection of fascinators, hatinators, and bridal headpieces —
+              collection of fascinators, hatinators, and bridal headpieces -
               each one handmade to order.
             </p>
             <div className="mt-10 flex gap-4">
               <Link href="/shop">
-                <Button className="bg-amber-500 px-8 text-sm font-semibold tracking-wide text-stone-950 hover:bg-amber-400">
+                <Button className="bg-amber-500 px-8 py-5 text-[14px] font-semibold tracking-wide text-stone-950 hover:bg-amber-400">
                   Explore Collection <ArrowRight className="ml-2 h-4 w-4" />
                 </Button>
               </Link>
               <Link href="/shop?category=Bridal">
                 <Button
                   variant="outline"
-                  className="border-stone-200 bg-white px-8 text-sm tracking-wide text-stone-700 hover:border-amber-500/50 hover:text-amber-600"
+                  className="border-stone-200 bg-white px-8 py-5 text-[14px] tracking-wide text-stone-700 hover:border-amber-500/50 hover:text-amber-600"
                 >
                   Bridal Edit
                 </Button>
@@ -328,7 +328,7 @@ export default async function HomePage() {
             </div>
             <div className="overflow-hidden rounded-xl">
               <img
-                src="https://images.unsplash.com/photo-1558171813-4c088753af8f?w=800&q=80"
+                src="/hero.png"
                 alt="Millinery workshop"
                 className="h-full w-full object-cover"
               />

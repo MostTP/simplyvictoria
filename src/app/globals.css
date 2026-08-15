@@ -53,10 +53,6 @@
    This keeps component-level classes readable without editing every file.
 */
 @layer utilities {
-  .text-white {
-    color: hsl(var(--foreground)) !important;
-  }
-
   .text-stone-50 {
     color: hsl(var(--foreground)) !important;
   }
