@@ -2,80 +2,189 @@
 
 @import "tailwindcss";
 
-@layer base {
-  :root {
-    --background: 0 0% 100%;
-    --foreground: 220 12% 12%;
-    --card: 0 0% 98%;
-    --card-foreground: 220 12% 12%;
-    --popover: 0 0% 98%;
-    --popover-foreground: 220 12% 12%;
-    --primary: 38 60% 55%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 340 20% 25%;
-    --secondary-foreground: 220 12% 12%;
-    --muted: 220 16% 96%;
-    --muted-foreground: 220 12% 12%;
-    --accent: 38 60% 55%;
-    --accent-foreground: 0 0% 100%;
-    --destructive: 0 62.8% 50%;
-    --destructive-foreground: 0 0% 100%;
-    --border: 220 10% 85%;
-    --input: 220 10% 95%;
-    --ring: 38 60% 55%;
-    --radius: 0.5rem;
-  }
+@theme {
+  --font-sans: "Inter", system-ui, sans-serif;
+  --font-serif: "Cormorant Garamond", Georgia, serif;
+
+  /* Gold accent */
+  --color-gold-50: #fdf9ef;
+  --color-gold-100: #faf0d7;
+  --color-gold-200: #f4dfae;
+  --color-gold-300: #ecc97b;
+  --color-gold-400: #d9a441;
+  --color-gold-500: #c08a2e;
+  --color-gold-600: #a06f22;
+  --color-gold-700: #7f561d;
+  --color-gold-800: #66451c;
+  --color-gold-900: #563a1a;
+
+  /* Warm neutral (cream / stone) */
+  --color-cream-50: #fdfcfa;
+  --color-cream-100: #faf7f2;
+  --color-cream-200: #f3ede3;
+  --color-cream-300: #e9dfd0;
+  --color-cream-400: #d9c9b3;
+  --color-cream-500: #c2ab8d;
+  --color-cream-600: #a68c6c;
+  --color-cream-700: #857054;
+  --color-cream-800: #6b5a45;
+  --color-cream-900: #574a3a;
+
+  /* Deep ink for text */
+  --color-ink-50: #f6f5f3;
+  --color-ink-100: #e8e6e1;
+  --color-ink-200: #d2cfc7;
+  --color-ink-300: #b0aba0;
+  --color-ink-400: #8a8478;
+  --color-ink-500: #6b665c;
+  --color-ink-600: #56524a;
+  --color-ink-700: #46433c;
+  --color-ink-800: #38352f;
+  --color-ink-900: #2a2823;
+  --color-ink-950: #1a1815;
 }
 
 @layer base {
-  :root {
-    --background: 0 0% 100%;
-    --foreground: 220 12% 12%;
-    --border: 220 10% 85%;
+  * {
+    border-color: var(--color-cream-300);
   }
 
-  * {
-    border-color: hsl(var(--border));
+  html {
+    scroll-behavior: smooth;
   }
 
   body {
-    background-color: hsl(var(--background));
-    /* color: hsl(var(--foreground)); */
-    font-family: "Inter", system-ui, sans-serif;
+    background-color: var(--color-cream-100);
+    color: var(--color-ink-900);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    position: relative;
+    min-height: 100vh;
+  }
+
+  /* Grain texture overlay — very subtle on light */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 1;
+    opacity: 0.4;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 400 400' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)' opacity='0.06'/%3E%3C/svg%3E");
+    background-repeat: repeat;
+    background-size: 200px 200px;
+  }
+
+  /* Background patterns for sections */
+  .pattern-diagonal {
+    background-image: repeating-linear-gradient(
+      45deg,
+      transparent,
+      transparent 10px,
+      rgba(192, 138, 46, 0.04) 10px,
+      rgba(192, 138, 46, 0.04) 11px
+    );
+  }
+
+  .pattern-dots {
+    background-image: radial-gradient(
+      rgba(192, 138, 46, 0.12) 1px,
+      transparent 1px
+    );
+    background-size: 22px 22px;
+  }
+
+  .pattern-grid {
+    background-image:
+      linear-gradient(rgba(192, 138, 46, 0.06) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(192, 138, 46, 0.06) 1px, transparent 1px);
+    background-size: 44px 44px;
+  }
+
+  .pattern-herringbone {
+    background-image:
+      linear-gradient(135deg, rgba(192, 138, 46, 0.05) 25%, transparent 25%),
+      linear-gradient(225deg, rgba(192, 138, 46, 0.05) 25%, transparent 25%),
+      linear-gradient(45deg, rgba(192, 138, 46, 0.05) 25%, transparent 25%),
+      linear-gradient(315deg, rgba(192, 138, 46, 0.05) 25%, transparent 25%);
+    background-size: 24px 24px;
+    background-position: 0 0, 12px 0, 12px -12px, 0px 12px;
+  }
+
+  .glow-gold {
+    background: radial-gradient(
+      ellipse at center,
+      rgba(192, 138, 46, 0.1) 0%,
+      transparent 70%
+    );
   }
 
   h1, h2, h3, h4, h5, h6 {
-    font-family: "Cormorant Garamond", serif;
+    font-family: var(--font-serif);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--color-ink-900);
+  }
+
+  ::selection {
+    background-color: rgba(217, 164, 65, 0.3);
+    color: var(--color-ink-900);
+  }
+
+  /* Custom scrollbar */
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: var(--color-cream-200);
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-cream-400);
+    border-radius: 5px;
+    border: 2px solid var(--color-cream-200);
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--color-gold-400);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-gold-500);
+    outline-offset: 2px;
   }
 }
 
-/* Light-theme overrides for existing dark utility classes
-   This keeps component-level classes readable without editing every file.
-*/
 @layer utilities {
-  .text-stone-50 {
-    color: hsl(var(--foreground)) !important;
+  .text-balance { text-wrap: balance; }
+  .text-pretty { text-wrap: pretty; }
+
+  .animate-fade-up {
+    opacity: 0;
+    animation: fadeUp 0.6s ease-out forwards;
   }
 
-  .bg-stone-900,
-  .bg-stone-950,
-  .bg-zinc-900,
-  .bg-zinc-950,
-  .bg-black {
-    background-color: hsl(var(--card)) !important;
+  .animate-fade-in {
+    opacity: 0;
+    animation: fadeIn 0.5s ease-out forwards;
   }
 
-  .border-stone-800,
-  .border-zinc-700 {
-    border-color: hsl(var(--border)) !important;
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(20px); }
+    to { opacity: 1; transform: translateY(0); }
   }
 
-  .text-zinc-400,
-  .text-stone-400,
-  .text-stone-500,
-  .text-zinc-500,
-  .text-stone-300,
-  .text-zinc-300 {
-    color: hsl(var(--muted-foreground)) !important;
+  @keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
   }
+
+  .stagger-1 { animation-delay: 0.1s; }
+  .stagger-2 { animation-delay: 0.2s; }
+  .stagger-3 { animation-delay: 0.3s; }
+  .stagger-4 { animation-delay: 0.4s; }
+  .stagger-5 { animation-delay: 0.5s; }
+  .stagger-6 { animation-delay: 0.6s; }
 }

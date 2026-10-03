@@ -125,10 +125,11 @@ export const products: Product[] = [
 ];
 
 export const categories: Category[] = [
-  { id: "1", name: "Wedding", description: "Bridal & guest" },
-  { id: "2", name: "Race Day", description: "Ascot & derbies" },
-  { id: "3", name: "Cocktail", description: "Evening soirées" },
-  { id: "4", name: "Bridal", description: "The big day" },
+  { id: "aso-oke", name: "Aso oke", description: "Traditional woven headwear" },
+  { id: "knotted-hairband", name: "Knotted hairband", description: "Sculptural everyday style" },
+  { id: "turban", name: "Turban", description: "Wrapped statement pieces" },
+  { id: "saego-gele", name: "Saego gele", description: "Traditional occasion wear" },
+  { id: "custom-headpieces", name: "Custom headpieces", description: "Victoria headpiece, made to order" },
 ];
 
 export const orders: Order[] = [

@@ -5,27 +5,50 @@ import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";
 import { CartProvider } from "@/lib/cart-context";
 
-const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
+const inter = Inter({
+  subsets: ["latin"],
+  variable: "--font-inter",
+  display: "swap",
+});
+
 const cormorant = Cormorant_Garamond({
   weight: ["400", "500", "600", "700"],
   subsets: ["latin"],
   variable: "--font-cormorant",
+  display: "swap",
 });
 
 export const metadata = {
   title: "Victoria | Exquisite Fascinators & Headpieces",
-  description: "Handcrafted fascinators, hatinators, and bridal headpieces.",
+  description:
+    "Handcrafted fascinators, hatinators, and bridal headpieces. Made to order in London.",
+  keywords: [
+    "fascinators",
+    "hatinators",
+    "bridal headpieces",
+    "millinery",
+    "wedding accessories",
+  ],
+};
+
+export const viewport = {
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 5,
+  themeColor: "#faf7f2",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className="dark">
-      <body className={`${inter.variable} ${cormorant.variable} antialiased`}>
+    <html lang="en" className={`${inter.variable} ${cormorant.variable}`}>
+      <body className="min-h-screen bg-cream-100 font-sans text-ink-900 antialiased">
         <Providers>
           <CartProvider>
-            <Navbar />
-            <main>{children}</main>
-            <Footer />
+            <div className="relative z-10 flex min-h-screen flex-col">
+              <Navbar />
+              <main className="flex-1">{children}</main>
+              <Footer />
+            </div>
           </CartProvider>
         </Providers>
       </body>
