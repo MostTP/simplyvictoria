@@ -22,9 +22,13 @@ export default function LoginPage() {
     setIsLoading(true);
     try {
       await loginUser(username, password);
-      router.push("/account");
-    } catch (err: any) {
-      setError(err.message);
+      const redirectTo = new URLSearchParams(window.location.search).get("redirect");
+      const destination = redirectTo?.startsWith("/") && !redirectTo.startsWith("//")
+        ? redirectTo
+        : "/account";
+      router.push(destination);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Login failed.");
     } finally {
       setIsLoading(false);
     }

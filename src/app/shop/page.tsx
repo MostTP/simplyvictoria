@@ -2,10 +2,10 @@
 
 import { useState, useMemo, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
+import Link from "next/link";
 import { gql, useQuery } from "@apollo/client";
 import { ProductCard } from "@/components/product-ard";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Button } from "@/components/ui/button";
 import {
@@ -22,8 +22,10 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { SlidersHorizontal, Loader2, X } from "lucide-react";
+import { ArrowLeft, Loader2, SlidersHorizontal, Tag, X } from "lucide-react";
 import { categories as categoryCatalog } from "@/lib/data";
+
+const productTagNames = ["ASAKE", "ABEKE", "AJOKE", "AGBEKE", "ALAKE", "ABEFE", "AYANFE"];
 
 const GET_PRODUCTS = gql`
   query GetProducts {
@@ -37,6 +39,7 @@ const GET_PRODUCTS = gql`
         image { sourceUrl altText }
         galleryImages { nodes { sourceUrl altText } }
         productCategories { nodes { name slug } }
+        productTags { nodes { name slug } }
         ... on SimpleProduct {
           price regularPrice salePrice onSale
           attributes { nodes { name options } }
@@ -64,6 +67,7 @@ interface WcProduct {
   image: { sourceUrl: string; altText: string } | null;
   galleryImages: { nodes: { sourceUrl: string; altText: string }[] };
   productCategories: { nodes: { name: string; slug: string }[] };
+  productTags: { nodes: { name: string; slug: string }[] };
   attributes: { nodes: WcAttribute[] };
 }
 
@@ -77,6 +81,10 @@ const priceRanges = [
 function ShopContent() {
   const searchParams = useSearchParams();
   const initialCategory = searchParams.get("category") || "";
+  const requestedTag = searchParams.get("tag") || "";
+  const selectedTag = productTagNames.find(
+    (tag) => tag.toLowerCase() === requestedTag.toLowerCase()
+  );
 
   const { data, loading, error } = useQuery<{ products: { nodes: WcProduct[] } }>(GET_PRODUCTS);
 
@@ -109,6 +117,7 @@ function ShopContent() {
         colors: colorAttr?.options || [],
         sizes: sizeAttr?.options || [],
         occasion: p.productCategories?.nodes?.map((c) => c.name) || [],
+        tags: p.productTags?.nodes?.map((tag) => tag.name) || [],
         rating: 4.8,
       };
     });
@@ -136,6 +145,12 @@ function ShopContent() {
   const filtered = useMemo(() => {
     let result = [...products];
 
+    if (selectedTag) {
+      result = result.filter((product) =>
+        product.tags.some((tag) => tag.toLowerCase() === selectedTag.toLowerCase())
+      );
+    }
+
     if (selectedCategories.length > 0) {
       result = result.filter((p) =>
         selectedCategories.some((category) => p.occasion.includes(category))
@@ -155,7 +170,7 @@ function ShopContent() {
     if (sort === "price-high") result.sort((a, b) => b.price - a.price);
 
     return result;
-  }, [products, selectedCategories, selectedPrices, sort]);
+  }, [products, selectedTag, selectedCategories, selectedPrices, sort]);
 
   if (loading) {
     return (
@@ -178,7 +193,92 @@ function ShopContent() {
   const hasActiveFilters =
     selectedCategories.length > 0 || selectedPrices.length > 0;
 
+  if (!selectedTag && !initialCategory) {
+    return (
+      <div>
+        <div className="mb-8">
+          <p className="mb-1 text-xs font-medium tracking-[0.2em] text-gold-600 uppercase">
+            The Collection
+          </p>
+          <h1 className="font-serif text-3xl font-bold text-ink-900 sm:text-4xl">
+            Shop by Tag
+          </h1>
+          <p className="mt-2 max-w-2xl text-ink-600">
+            Browse the collection by designer tag.
+          </p>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {productTagNames.map((tagName, index) => {
+            const taggedProducts = products.filter((product) =>
+              product.tags.some((tag) => tag.toLowerCase() === tagName.toLowerCase())
+            );
+            const count = taggedProducts.length;
+            const coverImage = taggedProducts[0]?.image;
+
+            return (
+              <Link
+                key={tagName}
+                href={`/shop?tag=${encodeURIComponent(tagName)}`}
+                className="group animate-fade-up"
+                style={{ animationDelay: `${index * 60}ms` }}
+              >
+                <div className="relative aspect-[4/3] overflow-hidden rounded-xl border border-cream-300 bg-cream-200 shadow-sm transition-all duration-300 group-hover:-translate-y-1 group-hover:border-gold-400 group-hover:shadow-lg">
+                  {coverImage && (
+                    <img
+                      src={coverImage}
+                      alt=""
+                      loading="lazy"
+                      className="absolute inset-0 size-full object-cover transition-transform duration-700 group-hover:scale-105"
+                    />
+                  )}
+                  <div className="absolute inset-0 bg-gradient-to-t from-ink-950/80 via-ink-950/10 to-transparent" />
+                  <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 p-5 sm:p-6">
+                    <div className="flex items-center gap-2 text-white">
+                      <Tag className="size-4 shrink-0 text-gold-300" />
+                      <h2 className="font-serif text-2xl font-semibold">
+                        {tagName}
+                      </h2>
+                    </div>
+                    <span className="shrink-0 text-xs text-white/85">
+                      {count} {count === 1 ? "piece" : "pieces"}
+                    </span>
+                  </div>
+                </div>
+              </Link>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+
   return (
+    <>
+      <div className="mb-8">
+        {selectedTag ? (
+          <Link
+            href="/shop"
+            className="mb-4 inline-flex items-center gap-2 text-sm text-ink-500 transition-colors hover:text-gold-700"
+          >
+            <ArrowLeft className="size-4" />
+            All tags
+          </Link>
+        ) : (
+          <p className="mb-1 text-xs font-medium tracking-[0.2em] text-gold-600 uppercase">
+            The Collection
+          </p>
+        )}
+        <h1 className="font-serif text-3xl font-bold text-ink-900 sm:text-4xl">
+          {selectedTag || "Shop by Category"}
+        </h1>
+        <p className="mt-2 max-w-2xl text-ink-600">
+          {selectedTag
+            ? `Pieces tagged ${selectedTag}`
+            : "Browse handcrafted headpieces by category."}
+        </p>
+      </div>
+
     <div className="flex flex-col gap-8 lg:flex-row">
       {/* Sidebar Filters (desktop) */}
       <aside className="hidden w-64 shrink-0 lg:block">
@@ -404,6 +504,7 @@ function ShopContent() {
         )}
       </div>
     </div>
+    </>
   );
 }
 
@@ -413,19 +514,6 @@ export default function ShopPage() {
       <div className="pattern-dots absolute inset-0 opacity-30" />
 
       <div className="relative">
-        <div className="mb-8">
-          <p className="mb-1 text-xs font-medium tracking-[0.2em] text-gold-600 uppercase">
-            The Collection
-          </p>
-          <h1 className="font-serif text-3xl font-bold text-ink-900 sm:text-4xl">
-            Shop Fascinators
-          </h1>
-          <p className="mt-2 max-w-2xl text-ink-600">
-            Handcrafted headpieces for weddings, race days, and elegant
-            occasions
-          </p>
-        </div>
-
         <Suspense
           fallback={
             <div className="flex flex-col items-center justify-center py-32">

@@ -25,6 +25,7 @@ export function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [logoUrl, setLogoUrl] = useState("/Simplyvictoria_Black_Logo.png");
   const pathname = usePathname();
 
   useEffect(() => {
@@ -34,9 +35,23 @@ export function Navbar() {
   }, []);
 
   useEffect(() => {
+    let active = true;
+    fetch("/api/storefront-images", { cache: "no-store" })
+      .then((response) => response.json())
+      .then((images) => {
+        if (active && typeof images.logoUrl === "string") setLogoUrl(images.logoUrl);
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, [pathname]);
+
+  const closeTransientMenus = () => {
     setMobileOpen(false);
     setSearchOpen(false);
-  }, [pathname]);
+  };
 
   return (
     <>
@@ -49,11 +64,11 @@ export function Navbar() {
       >
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:h-20 sm:px-6 lg:px-8">
           {/* Logo */}
-          <Link href="/" className="group flex shrink-0 items-center gap-2">
+          <Link href="/" onClick={closeTransientMenus} className="group flex shrink-0 items-center gap-2">
             <img
-              src="/logo.png"
-              alt="Simplyvictoria Abeke"
-              className="h-12 w-auto object-contain transition-transform duration-300 group-hover:scale-105 sm:h-14"
+              src={logoUrl}
+              alt="Simplyvictoria"
+              className="h-10 w-auto object-contain transition-transform duration-300 group-hover:scale-105 sm:h-12"
             />
           </Link>
 
@@ -67,6 +82,7 @@ export function Navbar() {
                 <Link
                   key={link.href}
                   href={link.href}
+                  onClick={closeTransientMenus}
                   className={`relative px-2 py-2 text-[10px] font-medium tracking-[0.1em] uppercase transition-colors duration-200 ${
                     isActive
                       ? "text-gold-600"
@@ -96,7 +112,7 @@ export function Navbar() {
               <Search className="h-5 w-5" />
             </Button>
 
-            <Link href="/account">
+            <Link href="/account" onClick={closeTransientMenus}>
               <Button
                 variant="ghost"
                 size="icon"
@@ -107,7 +123,7 @@ export function Navbar() {
               </Button>
             </Link>
 
-            <Link href="/cart">
+            <Link href="/cart" onClick={closeTransientMenus}>
               <Button
                 variant="ghost"
                 size="icon"
@@ -125,14 +141,18 @@ export function Navbar() {
 
             {/* Mobile menu */}
             <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-              <SheetTrigger className="xl:hidden" aria-label="Open menu">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="text-ink-600 hover:bg-cream-200 hover:text-gold-600"
-                >
+              <SheetTrigger
+                className="xl:hidden"
+                aria-label="Open menu"
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="text-ink-600 hover:bg-cream-200 hover:text-gold-600"
+                  />
+                }
+              >
                   <Menu className="h-5 w-5" />
-                </Button>
               </SheetTrigger>
               <SheetContent
                 side="right"
@@ -148,7 +168,7 @@ export function Navbar() {
                     <Link
                       key={link.href}
                       href={link.href}
-                      onClick={() => setMobileOpen(false)}
+                      onClick={closeTransientMenus}
                       className="border-b border-cream-200 py-4 font-serif text-xl text-ink-700 transition-colors last:border-0 hover:text-gold-600"
                     >
                       {link.label}

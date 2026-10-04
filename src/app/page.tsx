@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { ProductCard } from "@/components/product-ard";
 import { ArrowRight, Sparkles, Truck, Shield, Heart } from "lucide-react";
 import { categories } from "@/lib/data";
+import { getStorefrontImages } from "@/lib/storefront-images";
 
 const WP_BASE_URL =
   process.env.NEXT_PUBLIC_WP_URL?.replace(/\/$/, "") || "https://simplyvictoria1.com";
@@ -58,6 +59,7 @@ async function fetchHomepageData() {
 }
 
 export default async function HomePage() {
+  const siteImages = await getStorefrontImages();
   let data: HomepageData | null = null;
   let errorMessage: string | null = null;
 
@@ -113,7 +115,7 @@ export default async function HomePage() {
       <section className="relative min-h-[85vh] overflow-hidden border-b border-cream-300">
         <div className="absolute inset-0">
           <img
-            src="/hero.png"
+            src={siteImages.heroUrl}
             alt="Elegant fascinator collection"
             className="h-full w-full object-cover"
           />
@@ -311,7 +313,7 @@ export default async function HomePage() {
 
             <div className="relative overflow-hidden rounded-2xl border border-cream-300">
               <img
-                src="/hero.png"
+                src={siteImages.atelierUrl}
                 alt="Millinery workshop"
                 className="h-full w-full object-cover transition-transform duration-700 hover:scale-105"
               />
