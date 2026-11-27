@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
 import { requireRequestUser } from "@/lib/supabase/auth";
@@ -27,6 +28,21 @@ interface ProductRow {
     sort_order: number;
     media: { storage_path: string } | null;
   }[];
+}
+
+interface CheckoutOrder {
+  id: string;
+  customer_email: string;
+  status: string;
+  shipping_total: string | number;
+  stripe_session_id: string | null;
+  checkout_request_hash: string | null;
+}
+
+interface OrderLineRow {
+  product_name: string;
+  unit_price: string | number;
+  quantity: number;
 }
 
 function isAddress(value: unknown): value is Address {
@@ -60,11 +76,174 @@ function isCartLine(value: unknown): value is CartLine {
   );
 }
 
+function getCheckoutRequestHash(
+  quantities: Map<string, number>,
+  billing: Address,
+  shipping: Address
+) {
+  const normalizeAddress = (address: Address) => ({
+    first_name: address.first_name,
+    last_name: address.last_name,
+    address_1: address.address_1,
+    city: address.city,
+    state: address.state,
+    postcode: address.postcode,
+    email: address.email,
+  });
+
+  const request = {
+    items: [...quantities.entries()]
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([productId, quantity]) => ({ productId, quantity })),
+    billing: normalizeAddress(billing),
+    shipping: normalizeAddress(shipping),
+    paymentMethod: "card",
+  };
+
+  return createHash("sha256").update(JSON.stringify(request)).digest("hex");
+}
+
+async function findCheckoutOrder(
+  supabase: ReturnType<typeof createSupabaseAdminClient>,
+  userId: string,
+  idempotencyKey: string
+) {
+  return supabase
+    .from("orders")
+    .select("id, customer_email, status, shipping_total, stripe_session_id, checkout_request_hash")
+    .eq("user_id", userId)
+    .eq("checkout_idempotency_key", idempotencyKey)
+    .maybeSingle<CheckoutOrder>();
+}
+
+async function createOrReturnCheckoutSession(
+  supabase: ReturnType<typeof createSupabaseAdminClient>,
+  stripe: Stripe,
+  order: CheckoutOrder,
+  userId: string,
+  baseUrl: string
+) {
+  if (order.stripe_session_id) {
+    try {
+      const session = await stripe.checkout.sessions.retrieve(order.stripe_session_id);
+      if (session.status === "expired") {
+        return NextResponse.json(
+          {
+            error: "This checkout session expired. Place the order again to start a new session.",
+            code: "CHECKOUT_SESSION_EXPIRED",
+          },
+          { status: 409 }
+        );
+      }
+      if (session.status === "complete") {
+        return NextResponse.json({ orderId: order.id, sessionUrl: null });
+      }
+      if (session.url) {
+        return NextResponse.json({ orderId: order.id, sessionUrl: session.url });
+      }
+      return NextResponse.json(
+        { error: "The existing Stripe checkout session has no URL." },
+        { status: 502 }
+      );
+    } catch {
+      return NextResponse.json(
+        { error: "Unable to retrieve the existing Stripe checkout session." },
+        { status: 502 }
+      );
+    }
+  }
+
+  const { data: orderItems, error: orderItemsError } = await supabase
+    .from("order_items")
+    .select("product_name, unit_price, quantity")
+    .eq("order_id", order.id)
+    .returns<OrderLineRow[]>();
+
+  if (orderItemsError) {
+    return NextResponse.json(
+      { error: "Unable to retrieve the existing order items." },
+      { status: 503 }
+    );
+  }
+  if (!orderItems?.length) {
+    return NextResponse.json(
+      {
+        error: "This checkout is still being prepared. Retry in a moment.",
+        code: "CHECKOUT_IN_PROGRESS",
+      },
+      { status: 409 }
+    );
+  }
+
+  const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = orderItems.map((item) => ({
+    price_data: {
+      currency: "gbp",
+      product_data: { name: item.product_name },
+      unit_amount: Math.round(Number(item.unit_price) * 100),
+    },
+    quantity: item.quantity,
+  }));
+  const shippingTotal = Number(order.shipping_total);
+  if (shippingTotal > 0) {
+    lineItems.push({
+      price_data: {
+        currency: "gbp",
+        product_data: { name: "Shipping" },
+        unit_amount: Math.round(shippingTotal * 100),
+      },
+      quantity: 1,
+    });
+  }
+
+  try {
+    const session = await stripe.checkout.sessions.create(
+      {
+        payment_method_types: ["card"],
+        mode: "payment",
+        customer_email: order.customer_email,
+        client_reference_id: userId,
+        metadata: { order_id: order.id },
+        payment_intent_data: { metadata: { order_id: order.id } },
+        line_items: lineItems,
+        success_url: `${baseUrl}/confirmation?order_id=${order.id}&session_id={CHECKOUT_SESSION_ID}`,
+        cancel_url: `${baseUrl}/checkout`,
+      },
+      { idempotencyKey: `checkout-${order.id}` }
+    );
+
+    const { error: updateError } = await supabase
+      .from("orders")
+      .update({ stripe_session_id: session.id })
+      .eq("id", order.id);
+    if (updateError || !session.url) {
+      return NextResponse.json(
+        { error: updateError?.message || "Stripe did not return a checkout URL." },
+        { status: 502 }
+      );
+    }
+
+    return NextResponse.json({ orderId: order.id, sessionUrl: session.url });
+  } catch (error) {
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : "Unable to start secure checkout." },
+      { status: 502 }
+    );
+  }
+}
+
 export async function POST(request: Request) {
   const { user, response } = await requireRequestUser(request);
   if (response) return response;
   if (!user) {
     return NextResponse.json({ error: "Sign in to continue." }, { status: 401 });
+  }
+
+  const idempotencyKey = request.headers.get("idempotency-key");
+  if (!idempotencyKey || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(idempotencyKey)) {
+    return NextResponse.json(
+      { error: "A valid Idempotency-Key UUID header is required." },
+      { status: 400 }
+    );
   }
 
   let body: {
@@ -99,13 +278,56 @@ export async function POST(request: Request) {
     );
   }
 
+  const stripeSecret = process.env.STRIPE_SECRET_KEY;
+  if (!stripeSecret) {
+    return NextResponse.json(
+      { error: "Stripe is not configured for card payments." },
+      { status: 503 }
+    );
+  }
+  const stripe = new Stripe(stripeSecret, { apiVersion: "2022-11-15" });
+  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || new URL(request.url).origin;
+  const billing = body.billing as Address;
+  const shipping = body.shipping as Address;
+
   const lines = body.items as CartLine[];
   const quantities = new Map<string, number>();
   for (const item of lines) {
     quantities.set(item.productId, (quantities.get(item.productId) || 0) + item.quantity);
   }
-  const productIds = [...quantities.keys()].map(Number);
+  const requestHash = getCheckoutRequestHash(quantities, billing, shipping);
   const supabase = createSupabaseAdminClient();
+  const { data: existingOrder, error: existingOrderError } = await findCheckoutOrder(
+    supabase,
+    user.id,
+    idempotencyKey
+  );
+  if (existingOrderError) {
+    return NextResponse.json(
+      { error: "Unable to check for an existing checkout." },
+      { status: 503 }
+    );
+  }
+  if (existingOrder) {
+    if (existingOrder.checkout_request_hash !== requestHash) {
+      return NextResponse.json(
+        {
+          error: "This idempotency key was already used for a different checkout.",
+          code: "IDEMPOTENCY_KEY_REUSED",
+        },
+        { status: 409 }
+      );
+    }
+    return createOrReturnCheckoutSession(
+      supabase,
+      stripe,
+      existingOrder,
+      user.id,
+      baseUrl
+    );
+  }
+
+  const productIds = [...quantities.keys()].map(Number);
   const { data: products, error: productsError } = await supabase
     .from("products")
     .select("id, name, price, status, product_media(sort_order, media:media_library(storage_path))")
@@ -155,6 +377,8 @@ export async function POST(request: Request) {
     .from("orders")
     .insert({
       user_id: user.id,
+      checkout_idempotency_key: idempotencyKey,
+      checkout_request_hash: requestHash,
       customer_email: email,
       status: "pending",
       payment_method: "card",
@@ -166,9 +390,38 @@ export async function POST(request: Request) {
       billing_address: body.billing,
       shipping_address: body.shipping,
     })
-    .select("id")
+    .select("id, customer_email, status, shipping_total, stripe_session_id, checkout_request_hash")
     .single();
 
+  if (orderError?.code === "23505") {
+    const { data: concurrentOrder, error: concurrentOrderError } = await findCheckoutOrder(
+      supabase,
+      user.id,
+      idempotencyKey
+    );
+    if (concurrentOrderError || !concurrentOrder) {
+      return NextResponse.json(
+        { error: "Unable to resolve the existing checkout." },
+        { status: 503 }
+      );
+    }
+    if (concurrentOrder.checkout_request_hash !== requestHash) {
+      return NextResponse.json(
+        {
+          error: "This idempotency key was already used for a different checkout.",
+          code: "IDEMPOTENCY_KEY_REUSED",
+        },
+        { status: 409 }
+      );
+    }
+    return createOrReturnCheckoutSession(
+      supabase,
+      stripe,
+      concurrentOrder,
+      user.id,
+      baseUrl
+    );
+  }
   if (orderError || !order) {
     return NextResponse.json({ error: "Unable to save your order." }, { status: 503 });
   }
@@ -178,64 +431,15 @@ export async function POST(request: Request) {
     .insert(orderLines.map((item) => ({ ...item, order_id: order.id })));
 
   if (itemsError) {
-    await supabase.from("orders").delete().eq("id", order.id);
+    const { error: deleteError } = await supabase.from("orders").delete().eq("id", order.id);
+    if (deleteError) {
+      return NextResponse.json(
+        { error: "Unable to save order items or clean up the incomplete order." },
+        { status: 503 }
+      );
+    }
     return NextResponse.json({ error: "Unable to save your order items." }, { status: 503 });
   }
 
-  const stripeSecret = process.env.STRIPE_SECRET_KEY;
-  if (!stripeSecret) {
-    await supabase.from("orders").update({ status: "cancelled" }).eq("id", order.id);
-    return NextResponse.json({ error: "Stripe is not configured for card payments." }, { status: 503 });
-  }
-
-  try {
-    const stripe = new Stripe(stripeSecret, { apiVersion: "2022-11-15" });
-    const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || new URL(request.url).origin;
-    const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = orderLines.map((item) => ({
-      price_data: {
-        currency: "gbp",
-        product_data: { name: item.product_name },
-        unit_amount: Math.round(item.unit_price * 100),
-      },
-      quantity: item.quantity,
-    }));
-
-    if (shippingTotal > 0) {
-      lineItems.push({
-        price_data: {
-          currency: "gbp",
-          product_data: { name: "Shipping" },
-          unit_amount: Math.round(shippingTotal * 100),
-        },
-        quantity: 1,
-      });
-    }
-    const session = await stripe.checkout.sessions.create({
-      payment_method_types: ["card"],
-      mode: "payment",
-      customer_email: email,
-      client_reference_id: user.id,
-      metadata: { order_id: order.id },
-      payment_intent_data: { metadata: { order_id: order.id } },
-      line_items: lineItems,
-      success_url: `${baseUrl}/confirmation?order_id=${order.id}&session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${baseUrl}/checkout`,
-    });
-
-    const { error: updateError } = await supabase
-      .from("orders")
-      .update({ stripe_session_id: session.id })
-      .eq("id", order.id);
-    if (updateError || !session.url) {
-      throw new Error(updateError?.message || "Stripe did not return a checkout URL.");
-    }
-
-    return NextResponse.json({ orderId: order.id, sessionUrl: session.url }, { status: 201 });
-  } catch (error) {
-    await supabase.from("orders").update({ status: "cancelled" }).eq("id", order.id);
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Unable to start secure checkout." },
-      { status: 502 }
-    );
-  }
+  return createOrReturnCheckoutSession(supabase, stripe, order, user.id, baseUrl);
 }

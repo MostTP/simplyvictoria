@@ -15,6 +15,12 @@ export interface ShippingDetails {
   email: string;
 }
 
+const CHECKOUT_IDEMPOTENCY_STORAGE_KEY = "checkout-idempotency-key";
+
+export function clearCheckoutIdempotencyKey() {
+  sessionStorage.removeItem(CHECKOUT_IDEMPOTENCY_STORAGE_KEY);
+}
+
 async function getAccessToken() {
   const { data, error } = await getSupabaseClient().auth.getSession();
   if (error) throw new Error(error.message);
@@ -41,17 +47,31 @@ export async function createStoreOrder(
   paymentMethod: "card"
 ) {
   const token = await getAccessToken();
+  const idempotencyKey =
+    sessionStorage.getItem(CHECKOUT_IDEMPOTENCY_STORAGE_KEY) || crypto.randomUUID();
+  sessionStorage.setItem(CHECKOUT_IDEMPOTENCY_STORAGE_KEY, idempotencyKey);
+
   const response = await fetch("/api/checkout", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${token}`,
+      "Idempotency-Key": idempotencyKey,
     },
     body: JSON.stringify({ items, billing, shipping, paymentMethod }),
   });
   const result = await response.json().catch(() => null);
   if (!response.ok) {
+    if (
+      result?.code === "IDEMPOTENCY_KEY_REUSED" ||
+      result?.code === "CHECKOUT_SESSION_EXPIRED"
+    ) {
+      clearCheckoutIdempotencyKey();
+    }
     throw new Error(result?.error || "Unable to create order.");
+  }
+  if (!result?.sessionUrl) {
+    clearCheckoutIdempotencyKey();
   }
   return result;
 }

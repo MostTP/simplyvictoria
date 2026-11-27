@@ -12,6 +12,8 @@ orders, and customer passwords are not imported.
    orders, access policies, seed categories/tags, and public product-image bucket.
    For an existing project, run any new SQL files in `supabase/migrations/` as
    they are added.
+   Run [`20261127_checkout_idempotency.sql`](./supabase/migrations/20261127_checkout_idempotency.sql)
+   before deploying the idempotent checkout endpoint to an existing project.
 3. Add these environment variables to `.env.local` and the production host:
 
    ```dotenv

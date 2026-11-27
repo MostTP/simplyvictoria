@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { CheckCircle, Package, Home, Mail, Truck } from "lucide-react";
+import { clearCheckoutIdempotencyKey } from "@/lib/commerce";
 import { getSupabaseClient } from "@/lib/supabase/client";
 
 interface OrderConfirmation {
@@ -37,7 +38,10 @@ export default function ConfirmationPage() {
         });
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || "Unable to load order.");
-        if (active) setOrder(result as OrderConfirmation);
+        if (active) {
+          clearCheckoutIdempotencyKey();
+          setOrder(result as OrderConfirmation);
+        }
       } catch (loadError) {
         if (active) {
           setError(loadError instanceof Error ? loadError.message : "Unable to load order.");
