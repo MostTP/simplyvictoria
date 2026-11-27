@@ -46,6 +46,7 @@ export default function AccountPage() {
   const [orders, setOrders] = useState<AccountOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   const statusColors: Record<string, string> = {
     delivered: "bg-emerald-50 text-emerald-700 ring-emerald-200",
@@ -65,7 +66,9 @@ export default function AccountPage() {
 
       const userData = await fetchCurrentUser();
       if (!userData) {
-        logout();
+        await logout().catch((error: unknown) =>
+          console.error("Unable to sign out an expired account session.", error)
+        );
         router.replace("/login");
         return;
       }
@@ -85,9 +88,15 @@ export default function AccountPage() {
     init();
   }, [router]);
 
-  const handleLogout = () => {
-    logout();
-    router.replace("/login");
+  const handleLogout = async () => {
+    setIsLoggingOut(true);
+    try {
+      await logout();
+      router.replace("/login");
+    } catch (error) {
+      alert(error instanceof Error ? error.message : "Unable to sign out.");
+      setIsLoggingOut(false);
+    }
   };
 
   const handleSaveSettings = async (e: React.FormEvent) => {
@@ -182,10 +191,15 @@ export default function AccountPage() {
 
                   <button
                     onClick={handleLogout}
+                    disabled={isLoggingOut}
                     className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-red-600 transition-colors hover:bg-red-50"
                   >
-                    <LogOut className="h-4 w-4" />
-                    Sign Out
+                    {isLoggingOut ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <LogOut className="h-4 w-4" />
+                    )}
+                    {isLoggingOut ? "Signing out..." : "Sign Out"}
                   </button>
                 </nav>
               </CardContent>
@@ -308,17 +322,10 @@ export default function AccountPage() {
 
                       <Button
                         type="submit"
-                        disabled={isSaving}
+                        loading={isSaving}
                         className="bg-gold-500 text-sm font-semibold text-white shadow-lg shadow-gold-500/20 hover:bg-gold-600 disabled:opacity-60"
                       >
-                        {isSaving ? (
-                          <>
-                            <span className="mr-2 h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
-                            Saving...
-                          </>
-                        ) : (
-                          "Save Changes"
-                        )}
+                        {isSaving ? "Saving..." : "Save Changes"}
                       </Button>
                     </CardContent>
                   </form>

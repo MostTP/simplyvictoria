@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -7,17 +7,45 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { CreditCard, Truck, ChevronRight, Lock } from "lucide-react";
+import { CreditCard, Truck, ChevronRight, Lock, Loader2 } from "lucide-react";
 import { useCart } from "@/lib/cart-context";
-import { createStoreOrder } from "@/lib/commerce";
+import {
+  clearCheckoutDraft,
+  createStoreOrder,
+  getCheckoutDraftSnapshot,
+  getServerCheckoutDraftSnapshot,
+  parseCheckoutDraft,
+  saveCheckoutDraft,
+  subscribeToCheckoutDraft,
+} from "@/lib/commerce";
+import { getSupabaseClient } from "@/lib/supabase/client";
 
 export default function CheckoutPage() {
   const router = useRouter();
-  const { items, totalPrice, clearCart } = useCart();
-  const [step, setStep] = useState("shipping");
-  const [error, setError] = useState("");
-  const [isPlacingOrder, setIsPlacingOrder] = useState(false);
-  const [billing, setBilling] = useState({
+  const { items, totalPrice, clearCart, isReady } = useCart();
+  const draftSnapshot = useSyncExternalStore(
+    subscribeToCheckoutDraft,
+    getCheckoutDraftSnapshot,
+    getServerCheckoutDraftSnapshot
+  );
+  const restoredDraft = useMemo(
+    () => parseCheckoutDraft(draftSnapshot),
+    [draftSnapshot]
+  );
+  const [stepOverride, setStepOverride] = useState<"shipping" | "payment" | null>(
+    null
+  );
+  const [billingOverride, setBillingOverride] = useState<{
+    first_name: string;
+    last_name: string;
+    address_1: string;
+    city: string;
+    state: string;
+    postcode: string;
+    email: string;
+  } | null>(null);
+  const step = stepOverride ?? restoredDraft?.step ?? "shipping";
+  const billing = billingOverride ?? restoredDraft?.billing ?? {
     first_name: "",
     last_name: "",
     address_1: "",
@@ -25,7 +53,17 @@ export default function CheckoutPage() {
     state: "",
     postcode: "",
     email: "",
-  });
+  };
+  const setStep = (nextStep: "shipping" | "payment") => setStepOverride(nextStep);
+  const setBilling = (nextBilling: typeof billing) =>
+    setBillingOverride(nextBilling);
+  const [error, setError] = useState("");
+  const [isPlacingOrder, setIsPlacingOrder] = useState(false);
+
+  useEffect(() => {
+    if (draftSnapshot && !restoredDraft) clearCheckoutDraft();
+  }, [draftSnapshot, restoredDraft]);
+
   const shipping = totalPrice > 100 ? 0 : 10;
   const grandTotal = totalPrice + shipping;
 
@@ -33,12 +71,20 @@ export default function CheckoutPage() {
     setIsPlacingOrder(true);
     setError("");
 
-    const itemsPayload = items.map((item) => ({
-      productId: item.product.id,
-      quantity: item.quantity,
-    }));
-
     try {
+      const { data: sessionData, error: sessionError } =
+        await getSupabaseClient().auth.getSession();
+      if (sessionError) throw sessionError;
+      if (!sessionData.session) {
+        saveCheckoutDraft({ billing, step });
+        router.push(`/login?redirect=${encodeURIComponent("/checkout")}`);
+        return;
+      }
+
+      const itemsPayload = items.map((item) => ({
+        productId: item.product.id,
+        quantity: item.quantity,
+      }));
       const result = await createStoreOrder(
         itemsPayload,
         billing,
@@ -63,6 +109,14 @@ export default function CheckoutPage() {
       setIsPlacingOrder(false);
     }
   };
+
+  if (!isReady || draftSnapshot === null) {
+    return (
+      <div className="flex min-h-[50vh] items-center justify-center">
+        <Loader2 className="size-8 animate-spin text-gold-500" aria-label="Restoring checkout" />
+      </div>
+    );
+  }
 
   if (items.length === 0) {
     return (
@@ -244,18 +298,11 @@ export default function CheckoutPage() {
                     <Button
                       className="h-12 w-full bg-gold-500 text-sm font-semibold text-white shadow-lg shadow-gold-500/20 hover:bg-gold-600"
                       onClick={handlePlaceOrder}
-                      disabled={isPlacingOrder}
+                      loading={isPlacingOrder}
                     >
-                      {isPlacingOrder ? (
-                        <>
-                          <span className="mr-2 h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
-                          Placing order...
-                        </>
-                      ) : (
-                        <>
-                          Place Order · £{grandTotal.toFixed(2)}
-                        </>
-                      )}
+                      {isPlacingOrder
+                        ? "Placing order..."
+                        : `Place Order · £${grandTotal.toFixed(2)}`}
                     </Button>
 
                     {error && (

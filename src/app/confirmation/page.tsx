@@ -5,8 +5,9 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { CheckCircle, Package, Home, Mail, Truck } from "lucide-react";
-import { clearCheckoutIdempotencyKey } from "@/lib/commerce";
+import { clearCheckoutDraft, clearCheckoutIdempotencyKey } from "@/lib/commerce";
 import { getSupabaseClient } from "@/lib/supabase/client";
+import { useCart } from "@/lib/cart-context";
 
 interface OrderConfirmation {
   id: string;
@@ -16,6 +17,7 @@ interface OrderConfirmation {
 }
 
 export default function ConfirmationPage() {
+  const { clearCart } = useCart();
   const [order, setOrder] = useState<OrderConfirmation | null>(null);
   const [error, setError] = useState("");
 
@@ -40,6 +42,8 @@ export default function ConfirmationPage() {
         if (!response.ok) throw new Error(result.error || "Unable to load order.");
         if (active) {
           clearCheckoutIdempotencyKey();
+          clearCheckoutDraft();
+          clearCart();
           setOrder(result as OrderConfirmation);
         }
       } catch (loadError) {
@@ -53,7 +57,7 @@ export default function ConfirmationPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [clearCart]);
 
   return (
     <div className="relative mx-auto max-w-2xl px-4 py-16 text-center sm:px-6 lg:py-24">

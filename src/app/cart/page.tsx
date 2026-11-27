@@ -4,11 +4,19 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Trash2, Minus, Plus, ShoppingBag, ArrowRight, Truck } from "lucide-react";
+import { Trash2, Minus, Plus, ShoppingBag, ArrowRight, Truck, Loader2 } from "lucide-react";
 import { useCart } from "@/lib/cart-context";
 
 export default function CartPage() {
-  const { items, removeItem, updateQuantity, totalPrice, totalItems } = useCart();
+  const { items, removeItem, updateQuantity, totalPrice, totalItems, isReady } = useCart();
+
+  if (!isReady) {
+    return (
+      <div className="flex min-h-[50vh] items-center justify-center">
+        <Loader2 className="size-8 animate-spin text-gold-500" aria-label="Loading cart" />
+      </div>
+    );
+  }
 
   if (items.length === 0) {
     return (
@@ -36,8 +44,7 @@ export default function CartPage() {
   }
 
   const shipping = totalPrice > 100 ? 0 : 10;
-  const tax = totalPrice * 0.08;
-  const grandTotal = totalPrice + shipping + tax;
+  const grandTotal = totalPrice + shipping;
 
   return (
     <div className="relative mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 lg:py-12">
@@ -165,12 +172,6 @@ export default function CartPage() {
                       ) : (
                         `£${shipping.toFixed(2)}`
                       )}
-                    </span>
-                  </div>
-                  <div className="flex justify-between text-ink-600">
-                    <span>Tax (8%)</span>
-                    <span className="font-medium text-ink-900">
-                      £{tax.toFixed(2)}
                     </span>
                   </div>
                 </div>

@@ -16,6 +16,7 @@ import {
   Star,
   Minus,
   Plus,
+  Check,
 } from "lucide-react";
 import type { Product } from "@/lib/data";
 
@@ -33,7 +34,7 @@ interface ProductResponse {
 
 export default function ProductPage() {
   const { id } = useParams();
-  const { addItem } = useCart();
+  const { addItem, isReady } = useCart();
   const [data, setData] = useState<ProductResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -42,6 +43,7 @@ export default function ProductPage() {
   const [selectedSize, setSelectedSize] = useState<string | undefined>();
   const [quantity, setQuantity] = useState(1);
   const [mainImage, setMainImage] = useState<string | null>(null);
+  const [addedToBag, setAddedToBag] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -128,6 +130,8 @@ export default function ProductPage() {
       selectedColor,
       selectedSize,
     });
+    setAddedToBag(true);
+    window.setTimeout(() => setAddedToBag(false), 1600);
   };
 
   return (
@@ -310,9 +314,12 @@ export default function ProductPage() {
               <Button
                 className="h-12 flex-1 bg-gold-500 text-sm font-semibold text-white shadow-lg shadow-gold-500/20 hover:bg-gold-600"
                 onClick={handleAddToCart}
+                disabled={!isReady}
               >
-                <ShoppingBag className="mr-2 h-4 w-4" />
-                Add to Bag · £{(priceNum * quantity).toFixed(2)}
+                {addedToBag ? <Check className="mr-2 h-4 w-4" /> : <ShoppingBag className="mr-2 h-4 w-4" />}
+                {addedToBag
+                  ? "Added to Bag"
+                  : `Add to Bag · £${(priceNum * quantity).toFixed(2)}`}
               </Button>
             </div>
 

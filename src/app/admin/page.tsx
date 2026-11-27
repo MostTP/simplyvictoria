@@ -11,6 +11,7 @@ import {
   Tag,
   Trash2,
   Upload,
+  Loader2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -135,6 +136,7 @@ export default function AdminPage() {
   const [search, setSearch] = useState("");
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [updatingOrderIds, setUpdatingOrderIds] = useState<string[]>([]);
 
   useEffect(() => {
     async function loadAdminData() {
@@ -384,6 +386,7 @@ export default function AdminPage() {
   async function updateOrderStatus(orderId: string, status: StoreOrder["status"]) {
     setError("");
     setNotice("");
+    setUpdatingOrderIds((current) => [...current, orderId]);
     try {
       const response = await fetch("/api/admin/orders", {
         method: "PATCH",
@@ -401,6 +404,8 @@ export default function AdminPage() {
       setNotice("Order status updated.");
     } catch (updateError) {
       setError(updateError instanceof Error ? updateError.message : "Unable to update order.");
+    } finally {
+      setUpdatingOrderIds((current) => current.filter((id) => id !== orderId));
     }
   }
 
@@ -513,7 +518,7 @@ export default function AdminPage() {
                   <option value="draft">Draft</option>
                   <option value="publish">Published</option>
                 </select>
-                <Button type="submit" disabled={saving || uploading}>
+                <Button type="submit" disabled={saving || uploading} loading={saving}>
                   <Save className="size-4" /> {saving ? "Saving..." : "Save product"}
                 </Button>
               </div>
@@ -549,7 +554,8 @@ export default function AdminPage() {
                   <p className="mt-1 text-xs text-ink-500">Upload a featured image and any gallery images.</p>
                 </div>
                 <label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-md border border-cream-300 bg-white px-3 text-sm font-medium text-ink-700 transition-colors hover:bg-cream-100">
-                  <Upload className="size-4" /> {uploading ? "Uploading..." : "Upload images"}
+                  {uploading ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
+                  {uploading ? "Uploading..." : "Upload images"}
                   <input type="file" accept="image/*" multiple disabled={uploading} className="sr-only" onChange={(event) => { void uploadProductImages(event.target.files); event.currentTarget.value = ""; }} />
                 </label>
               </div>
@@ -622,7 +628,8 @@ export default function AdminPage() {
                     <h3 className="font-serif text-lg font-semibold text-ink-900">{tag.name}</h3>
                     <div className="flex flex-wrap gap-2">
                       <label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-md border border-cream-300 bg-white px-3 text-sm font-medium text-ink-700 transition-colors hover:bg-cream-100">
-                        <Upload className="size-4" /> {uploading ? "Uploading..." : tag.imageUrl ? "Replace cover" : "Upload cover"}
+                        {uploading ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
+                        {uploading ? "Uploading..." : tag.imageUrl ? "Replace cover" : "Upload cover"}
                         <input
                           type="file"
                           accept="image/*"
@@ -640,6 +647,7 @@ export default function AdminPage() {
                           size="sm"
                           variant="outline"
                           disabled={saving || uploading}
+                          loading={saving}
                           onClick={() => void removeTagImage(tag)}
                         >
                           <Trash2 className="size-4" /> Remove
@@ -660,7 +668,7 @@ export default function AdminPage() {
               <h2 className="mt-1 font-serif text-2xl font-semibold text-ink-900">Storefront images</h2>
               <p className="mt-1 text-sm text-ink-600">Upload once to Supabase Storage, then publish the selected images across the site.</p>
             </div>
-            <Button type="submit" disabled={saving || uploading}><Save className="size-4" /> {saving ? "Saving..." : "Save site images"}</Button>
+            <Button type="submit" disabled={saving || uploading} loading={saving}><Save className="size-4" /> {saving ? "Saving..." : "Save site images"}</Button>
           </div>
 
           <div className="divide-y divide-cream-200">
@@ -677,8 +685,9 @@ export default function AdminPage() {
                   <div className="space-y-3">
                     <Input type="text" aria-label={`${setting.title} image URL`} value={siteImages[setting.key]} onChange={(event) => setSiteImages((current) => ({ ...current, [setting.key]: event.target.value }))} />
                     <label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-md border border-cream-300 bg-white px-3 text-sm font-medium text-ink-700 transition-colors hover:bg-cream-100">
-                      <Upload className="size-4" /> Upload replacement
-                      <input type="file" accept="image/*" disabled={uploading} className="sr-only" onChange={(event) => { void uploadSiteImage(setting.key, event.target.files?.[0]); event.currentTarget.value = ""; }} />
+                      {uploading ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
+                      {uploading ? "Uploading..." : "Upload replacement"}
+                      <input type="file" accept="image/*" disabled={uploading || saving} className="sr-only" onChange={(event) => { void uploadSiteImage(setting.key, event.target.files?.[0]); event.currentTarget.value = ""; }} />
                     </label>
                   </div>
                 </div>
@@ -711,6 +720,7 @@ export default function AdminPage() {
                     <select
                       aria-label={`Status for order ${order.id}`}
                       value={order.status}
+                      disabled={updatingOrderIds.includes(order.id)}
                       onChange={(event) => {
                         const nextStatus = event.target.value as StoreOrder["status"];
                         void updateOrderStatus(order.id, nextStatus);
@@ -722,6 +732,11 @@ export default function AdminPage() {
                       ))}
                     </select>
                   </div>
+                  {updatingOrderIds.includes(order.id) && (
+                    <p className="mt-2 flex items-center gap-2 text-xs text-ink-500" role="status">
+                      <Loader2 className="size-3 animate-spin" /> Updating order status...
+                    </p>
+                  )}
                   <ul className="mt-4 space-y-1 border-t border-cream-200 pt-3 text-sm text-ink-700">
                     {order.items.map((item, index) => (
                       <li key={`${order.id}-${index}`} className="flex justify-between gap-3">

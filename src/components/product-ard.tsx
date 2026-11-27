@@ -8,7 +8,7 @@ import { useCart } from "@/lib/cart-context";
 import { useState } from "react";
 
 export function ProductCard({ product }: { product: Product }) {
-  const { addItem } = useCart();
+  const { addItem, isReady } = useCart();
   const [isAdding, setIsAdding] = useState(false);
 
   const handleAddToCart = (e: React.MouseEvent) => {
@@ -55,7 +55,7 @@ export function ProductCard({ product }: { product: Product }) {
             <Button
               size="sm"
               onClick={handleAddToCart}
-              disabled={isAdding}
+              disabled={!isReady || isAdding}
               className="w-full bg-gold-500 text-white shadow-lg hover:bg-gold-600 disabled:opacity-70"
             >
               <ShoppingBag className="mr-1.5 h-3.5 w-3.5" />

@@ -1,8 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
-import { registerUser } from "@/lib/auth";
+import {
+  getLocationSearch,
+  getSafeRedirectPath,
+  getServerLocationSearch,
+  registerUser,
+  subscribeToLocationSearch,
+} from "@/lib/auth";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,7 +29,17 @@ export default function RegisterPage() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const search = useSyncExternalStore(
+    subscribeToLocationSearch,
+    getLocationSearch,
+    getServerLocationSearch
+  );
+  const returnTo = getSafeRedirectPath(
+    new URLSearchParams(search).get("redirect")
+  );
   const router = useRouter();
+
+  const loginHref = `/login?redirect=${encodeURIComponent(returnTo)}`;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -32,9 +48,20 @@ export default function RegisterPage() {
     setIsSubmitting(true);
 
     try {
-      await registerUser(username, email, password);
-      setSuccess("Registration successful. Redirecting to login...");
-      setTimeout(() => router.push("/login"), 1200);
+      const emailRedirectTo = `${window.location.origin}${returnTo}`;
+      const result = await registerUser(username, email, password, emailRedirectTo);
+      if (result.session) {
+        router.replace(returnTo);
+        return;
+      }
+
+      setSuccess(
+        returnTo === "/checkout"
+          ? "Check your email to confirm your account. You will return to checkout afterward."
+          : "Check your email to confirm your account, then sign in to continue."
+      );
+      await new Promise((resolve) => window.setTimeout(resolve, 1200));
+      router.replace(loginHref);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Registration failed.");
     } finally {
@@ -123,17 +150,10 @@ export default function RegisterPage() {
 
               <Button
                 type="submit"
-                disabled={isSubmitting}
+                loading={isSubmitting}
                 className="h-12 w-full bg-gold-500 text-sm font-semibold text-white shadow-lg shadow-gold-500/20 hover:bg-gold-600 disabled:opacity-60"
               >
-                {isSubmitting ? (
-                  <>
-                    <span className="mr-2 h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
-                    Creating account...
-                  </>
-                ) : (
-                  "Create Account"
-                )}
+                {isSubmitting ? "Creating account..." : "Create Account"}
               </Button>
             </form>
 
@@ -141,7 +161,7 @@ export default function RegisterPage() {
               <p className="text-sm text-ink-500">
                 Already have an account?{" "}
                 <Link
-                  href="/login"
+                  href={loginHref}
                   className="font-medium text-gold-600 transition-colors hover:text-gold-700"
                 >
                   Sign in

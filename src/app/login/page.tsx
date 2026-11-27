@@ -1,8 +1,14 @@
 "use client";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { loginUser } from "@/lib/auth";
+import {
+  getLocationSearch,
+  getSafeRedirectPath,
+  getServerLocationSearch,
+  loginUser,
+  subscribeToLocationSearch,
+} from "@/lib/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -14,6 +20,14 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const search = useSyncExternalStore(
+    subscribeToLocationSearch,
+    getLocationSearch,
+    getServerLocationSearch
+  );
+  const returnTo = getSafeRedirectPath(
+    new URLSearchParams(search).get("redirect")
+  );
   const router = useRouter();
 
   async function handleSubmit(e: React.FormEvent) {
@@ -22,11 +36,7 @@ export default function LoginPage() {
     setIsLoading(true);
     try {
       await loginUser(username, password);
-      const redirectTo = new URLSearchParams(window.location.search).get("redirect");
-      const destination = redirectTo?.startsWith("/") && !redirectTo.startsWith("//")
-        ? redirectTo
-        : "/account";
-      router.push(destination);
+      router.push(returnTo);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Login failed.");
     } finally {
@@ -95,17 +105,10 @@ export default function LoginPage() {
 
               <Button
                 type="submit"
-                disabled={isLoading}
+                loading={isLoading}
                 className="h-12 w-full bg-gold-500 text-sm font-semibold text-white shadow-lg shadow-gold-500/20 hover:bg-gold-600 disabled:opacity-60"
               >
-                {isLoading ? (
-                  <>
-                    <span className="mr-2 h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
-                    Signing in...
-                  </>
-                ) : (
-                  "Sign In"
-                )}
+                {isLoading ? "Signing in..." : "Sign In"}
               </Button>
             </form>
 
@@ -113,7 +116,7 @@ export default function LoginPage() {
               <p className="text-sm text-ink-500">
                 Don&apos;t have an account?{" "}
                 <Link
-                  href="/register"
+                  href={`/register?redirect=${encodeURIComponent(returnTo)}`}
                   className="font-medium text-gold-600 transition-colors hover:text-gold-700"
                 >
                   Create one
