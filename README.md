@@ -46,8 +46,9 @@ orders, and customer passwords are not imported.
    `STRIPE_WEBHOOK_SECRET`.
 
 The admin page manages products, categories/tags, product images, and shared
-storefront images. The first admin creates the fresh catalog; bank-transfer
-orders remain pending until handled manually.
+storefront images. Card payments use Stripe Checkout. Bank transfer is not
+available, and checkout currently does not add tax; confirm applicable tax
+requirements before accepting orders.
 
 To import a WooCommerce product CSV into the configured Supabase project, run:
 

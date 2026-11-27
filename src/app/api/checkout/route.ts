@@ -84,11 +84,17 @@ export async function POST(request: Request) {
     body.items.length === 0 ||
     !body.items.every(isCartLine) ||
     !isAddress(body.billing) ||
-    !isAddress(body.shipping) ||
-    (body.paymentMethod !== "card" && body.paymentMethod !== "bacs")
+    !isAddress(body.shipping)
   ) {
     return NextResponse.json(
-      { error: "Provide valid items, delivery details, and a payment method." },
+      { error: "Provide valid items and delivery details." },
+      { status: 400 }
+    );
+  }
+
+  if (body.paymentMethod !== "card") {
+    return NextResponse.json(
+      { error: "Card payment is the only available payment method." },
       { status: 400 }
     );
   }
@@ -141,8 +147,8 @@ export async function POST(request: Request) {
     orderLines.reduce((sum, item) => sum + item.line_total, 0) * 100
   ) / 100;
   const shippingTotal = subtotal > 100 ? 0 : 10;
-  const taxTotal = Math.round(subtotal * 0.08 * 100) / 100;
-  const total = Math.round((subtotal + shippingTotal + taxTotal) * 100) / 100;
+  const taxTotal = 0;
+  const total = Math.round((subtotal + shippingTotal) * 100) / 100;
   const email = user.email || body.billing.email;
 
   const { data: order, error: orderError } = await supabase
@@ -151,7 +157,7 @@ export async function POST(request: Request) {
       user_id: user.id,
       customer_email: email,
       status: "pending",
-      payment_method: body.paymentMethod,
+      payment_method: "card",
       currency: "GBP",
       subtotal,
       shipping_total: shippingTotal,
@@ -174,10 +180,6 @@ export async function POST(request: Request) {
   if (itemsError) {
     await supabase.from("orders").delete().eq("id", order.id);
     return NextResponse.json({ error: "Unable to save your order items." }, { status: 503 });
-  }
-
-  if (body.paymentMethod === "bacs") {
-    return NextResponse.json({ orderId: order.id }, { status: 201 });
   }
 
   const stripeSecret = process.env.STRIPE_SECRET_KEY;
@@ -208,17 +210,6 @@ export async function POST(request: Request) {
         quantity: 1,
       });
     }
-    if (taxTotal > 0) {
-      lineItems.push({
-        price_data: {
-          currency: "gbp",
-          product_data: { name: "Tax" },
-          unit_amount: Math.round(taxTotal * 100),
-        },
-        quantity: 1,
-      });
-    }
-
     const session = await stripe.checkout.sessions.create({
       payment_method_types: ["card"],
       mode: "payment",

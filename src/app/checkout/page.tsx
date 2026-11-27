@@ -26,11 +26,8 @@ export default function CheckoutPage() {
     postcode: "",
     email: "",
   });
-  const [paymentMethod, setPaymentMethod] = useState<"card" | "bacs">("card");
-
   const shipping = totalPrice > 100 ? 0 : 10;
-  const tax = totalPrice * 0.08;
-  const grandTotal = totalPrice + shipping + tax;
+  const grandTotal = totalPrice + shipping;
 
   const handlePlaceOrder = async () => {
     setIsPlacingOrder(true);
@@ -46,7 +43,7 @@ export default function CheckoutPage() {
         itemsPayload,
         billing,
         billing,
-        paymentMethod
+        "card"
       );
 
       if (result?.sessionUrl) {
@@ -238,69 +235,11 @@ export default function CheckoutPage() {
                       </h2>
                     </div>
 
-                    <div>
-                      <Label className="text-ink-700">Payment Method</Label>
-                      <div className="mt-2 grid gap-3 sm:grid-cols-2">
-                        <label
-                          className={`flex cursor-pointer items-center gap-3 rounded-lg border px-4 py-3 transition-all ${
-                            paymentMethod === "card"
-                              ? "border-gold-500 bg-gold-50 ring-2 ring-gold-500/20"
-                              : "border-cream-300 bg-cream-50/50 hover:border-gold-400/60"
-                          }`}
-                        >
-                          <input
-                            type="radio"
-                            name="paymentMethod"
-                            value="card"
-                            checked={paymentMethod === "card"}
-                            onChange={() => setPaymentMethod("card")}
-                            className="h-4 w-4 accent-gold-500"
-                          />
-                          <CreditCard className="h-4 w-4 text-ink-600" />
-                          <span className="text-sm font-medium text-ink-900">
-                            Credit Card
-                          </span>
-                        </label>
-
-                        <label
-                          className={`flex cursor-pointer items-center gap-3 rounded-lg border px-4 py-3 transition-all ${
-                            paymentMethod === "bacs"
-                              ? "border-gold-500 bg-gold-50 ring-2 ring-gold-500/20"
-                              : "border-cream-300 bg-cream-50/50 hover:border-gold-400/60"
-                          }`}
-                        >
-                          <input
-                            type="radio"
-                            name="paymentMethod"
-                            value="bacs"
-                            checked={paymentMethod === "bacs"}
-                            onChange={() => setPaymentMethod("bacs")}
-                            className="h-4 w-4 accent-gold-500"
-                          />
-                          <span className="text-sm font-medium text-ink-900">
-                            Bank Transfer
-                          </span>
-                        </label>
-                      </div>
+                    <div className="rounded-xl border border-cream-200 bg-cream-50/50 p-4">
+                      <p className="text-sm text-ink-600">
+                        Pay securely by card on Stripe&apos;s hosted checkout page.
+                      </p>
                     </div>
-
-                    {paymentMethod === "card" && (
-                      <div className="rounded-xl border border-cream-200 bg-cream-50/50 p-4">
-                        <p className="text-sm text-ink-600">
-                          Card details are entered securely on Stripe&apos;s hosted checkout page.
-                        </p>
-                      </div>
-                    )}
-
-                    {paymentMethod === "bacs" && (
-                      <div className="rounded-xl border border-gold-200 bg-gold-50 p-4 text-sm text-gold-900">
-                        <p className="font-medium">Bank Transfer Details</p>
-                        <p className="mt-1 text-gold-800">
-                          You&apos;ll receive our bank details by email after placing
-                          your order. Your order ships once payment clears.
-                        </p>
-                      </div>
-                    )}
 
                     <Button
                       className="h-12 w-full bg-gold-500 text-sm font-semibold text-white shadow-lg shadow-gold-500/20 hover:bg-gold-600"
@@ -395,12 +334,6 @@ export default function CheckoutPage() {
                       ) : (
                         `£${shipping.toFixed(2)}`
                       )}
-                    </span>
-                  </div>
-                  <div className="flex justify-between text-ink-600">
-                    <span>Tax (8%)</span>
-                    <span className="font-medium text-ink-900">
-                      £{tax.toFixed(2)}
                     </span>
                   </div>
                 </div>

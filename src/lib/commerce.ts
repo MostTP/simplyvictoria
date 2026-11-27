@@ -38,7 +38,7 @@ export async function createStoreOrder(
   items: LineItemPayload[],
   billing: ShippingDetails,
   shipping: ShippingDetails,
-  paymentMethod: "card" | "bacs"
+  paymentMethod: "card"
 ) {
   const token = await getAccessToken();
   const response = await fetch("/api/checkout", {
