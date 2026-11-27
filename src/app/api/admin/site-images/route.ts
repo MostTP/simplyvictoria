@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireStoreAdministrator } from "@/lib/admin-api";
+import { requireStoreAdministrator } from "@/lib/supabase/auth";
 import {
   getStorefrontImages,
   saveStorefrontImages,
@@ -18,15 +18,24 @@ function isSafeImageUrl(value: unknown): value is string {
 }
 
 export async function GET(request: Request) {
-  const denied = await requireStoreAdministrator(request);
-  if (denied) return denied;
+  const { response } = await requireStoreAdministrator(request);
+  if (response) return response;
 
-  return NextResponse.json(await getStorefrontImages());
+  try {
+    return NextResponse.json(await getStorefrontImages(), {
+      headers: { "Cache-Control": "private, no-store" },
+    });
+  } catch (error) {
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : "Unable to load storefront images." },
+      { status: 503, headers: { "Cache-Control": "private, no-store" } }
+    );
+  }
 }
 
 export async function PUT(request: Request) {
-  const denied = await requireStoreAdministrator(request);
-  if (denied) return denied;
+  const { response } = await requireStoreAdministrator(request);
+  if (response) return response;
 
   try {
     const body = await request.json();

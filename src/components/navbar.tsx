@@ -1,7 +1,9 @@
 "use client";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useCart } from "@/lib/cart-context";
+import type { Product } from "@/lib/data";
+import { normalizeProductSearchQuery } from "@/lib/product-search";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -12,7 +14,7 @@ import {
 } from "@/components/ui/sheet";
 import { Badge } from "@/components/ui/badge";
 import { ShoppingBag, Menu, Search, User } from "lucide-react";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, type FormEvent } from "react";
 
 const navLinks = [
   { href: "/", label: "Home" },
@@ -20,11 +22,19 @@ const navLinks = [
   { href: "/account", label: "Account" },
 ];
 
+type SearchProduct = Pick<Product, "id" | "name" | "price" | "image">;
+
 export function Navbar() {
+  const router = useRouter();
   const { totalItems } = useCart();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchResults, setSearchResults] = useState<SearchProduct[]>([]);
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [searchError, setSearchError] = useState("");
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const [logoUrl, setLogoUrl] = useState("/Simplyvictoria_Black_Logo.png");
   const pathname = usePathname();
 
@@ -36,7 +46,7 @@ export function Navbar() {
 
   useEffect(() => {
     let active = true;
-    fetch("/api/storefront-images", { cache: "no-store" })
+    fetch("/api/storefront-images", { cache: "force-cache" })
       .then((response) => response.json())
       .then((images) => {
         if (active && typeof images.logoUrl === "string") setLogoUrl(images.logoUrl);
@@ -46,11 +56,64 @@ export function Navbar() {
     return () => {
       active = false;
     };
-  }, [pathname]);
+  }, []);
+
+  useEffect(() => {
+    if (searchOpen) searchInputRef.current?.focus();
+  }, [searchOpen]);
+
+  useEffect(() => {
+    const query = normalizeProductSearchQuery(searchQuery);
+    if (!searchOpen || query.length < 2) return;
+
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => {
+      setSearchLoading(true);
+      setSearchError("");
+
+      void (async () => {
+        try {
+          const response = await fetch(
+            `/api/products/search?q=${encodeURIComponent(query)}`,
+            { signal: controller.signal }
+          );
+          const result = await response.json();
+          if (!response.ok) {
+            throw new Error(result.error || "Unable to search products.");
+          }
+          setSearchResults(result as SearchProduct[]);
+        } catch (error) {
+          if (error instanceof Error && error.name === "AbortError") return;
+          setSearchResults([]);
+          setSearchError(
+            error instanceof Error ? error.message : "Unable to search products."
+          );
+        } finally {
+          if (!controller.signal.aborted) setSearchLoading(false);
+        }
+      })();
+    }, 250);
+
+    return () => {
+      window.clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [searchOpen, searchQuery]);
 
   const closeTransientMenus = () => {
     setMobileOpen(false);
     setSearchOpen(false);
+    setSearchResults([]);
+    setSearchLoading(false);
+    setSearchError("");
+  };
+
+  const submitSearch = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const query = normalizeProductSearchQuery(searchQuery);
+    if (!query) return;
+    router.push(`/shop?search=${encodeURIComponent(query)}`);
+    closeTransientMenus();
   };
 
   return (
@@ -105,9 +168,16 @@ export function Navbar() {
             <Button
               variant="ghost"
               size="icon"
-              onClick={() => setSearchOpen(!searchOpen)}
+              onClick={() => {
+                setSearchOpen(!searchOpen);
+                setSearchResults([]);
+                setSearchLoading(false);
+                setSearchError("");
+              }}
               className="text-ink-600 hover:bg-cream-200 hover:text-gold-600"
               aria-label="Search"
+              aria-expanded={searchOpen}
+              aria-controls="navbar-product-search"
             >
               <Search className="h-5 w-5" />
             </Button>
@@ -182,19 +252,90 @@ export function Navbar() {
 
         {/* Search bar */}
         <div
+          id="navbar-product-search"
           className={`overflow-hidden border-t border-cream-300 bg-cream-50/95 backdrop-blur-xl transition-all duration-300 ${
-            searchOpen ? "max-h-24 opacity-100" : "max-h-0 opacity-0"
+            searchOpen ? "max-h-[30rem] opacity-100" : "max-h-0 opacity-0"
           }`}
         >
           <div className="mx-auto max-w-7xl px-4 py-4 sm:px-6 lg:px-8">
-            <div className="relative">
-              <Search className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" />
-              <input
-                type="search"
-                placeholder="Search for fascinators, hatinators, bridal pieces..."
-                className="w-full rounded-lg border border-cream-300 bg-white py-3 pl-11 pr-4 text-sm text-ink-900 placeholder:text-ink-400 focus:border-gold-500/60 focus:outline-none focus:ring-2 focus:ring-gold-500/20"
-              />
-            </div>
+            <form onSubmit={submitSearch}>
+              <div className="relative">
+                <Search className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" />
+                <input
+                  ref={searchInputRef}
+                  type="search"
+                  value={searchQuery}
+                  onChange={(event) => {
+                    const query = event.target.value;
+                    setSearchQuery(query);
+                    setSearchResults([]);
+                    setSearchError("");
+                    setSearchLoading(normalizeProductSearchQuery(query).length >= 2);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape") closeTransientMenus();
+                  }}
+                  placeholder="Search for fascinators, hatinators, bridal pieces..."
+                  aria-label="Search products"
+                  maxLength={80}
+                  className="w-full rounded-lg border border-cream-300 bg-white py-3 pl-11 pr-24 text-sm text-ink-900 placeholder:text-ink-400 focus:border-gold-500/60 focus:outline-none focus:ring-2 focus:ring-gold-500/20"
+                />
+                <button
+                  type="submit"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md bg-gold-500 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-gold-600"
+                >
+                  Search
+                </button>
+              </div>
+            </form>
+
+            {normalizeProductSearchQuery(searchQuery).length >= 2 && (
+              <div
+                id="navbar-search-results"
+                className="mt-2 max-h-64 overflow-y-auto rounded-lg border border-cream-300 bg-white shadow-lg"
+                aria-label="Product suggestions"
+              >
+                {searchLoading && (
+                  <p className="px-4 py-3 text-sm text-ink-500" aria-live="polite">
+                    Searching products...
+                  </p>
+                )}
+                {!searchLoading && searchError && (
+                  <p className="px-4 py-3 text-sm text-red-600" role="status">
+                    {searchError}
+                  </p>
+                )}
+                {!searchLoading && !searchError && searchResults.length === 0 && (
+                  <p className="px-4 py-3 text-sm text-ink-500" role="status">
+                    No matching products found.
+                  </p>
+                )}
+                {!searchLoading &&
+                  searchResults.map((product) => (
+                    <Link
+                      key={product.id}
+                      href={`/product/${product.id}`}
+                      onClick={closeTransientMenus}
+                      className="flex items-center gap-3 border-b border-cream-200 px-4 py-2.5 last:border-0 hover:bg-cream-100"
+                    >
+                      {product.image && (
+                        <img
+                          src={product.image}
+                          alt=""
+                          loading="lazy"
+                          className="size-11 rounded object-cover"
+                        />
+                      )}
+                      <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink-800">
+                        {product.name}
+                      </span>
+                      <span className="shrink-0 text-sm text-gold-700">
+                        £{product.price}
+                      </span>
+                    </Link>
+                  ))}
+              </div>
+            )}
           </div>
         </div>
       </nav>

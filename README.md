@@ -1,36 +1,79 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Simply Victoria
 
-## Getting Started
+Storefront built with Next.js, Supabase (Postgres, Auth, and Storage), and Stripe Checkout.
 
-First, run the development server:
+## Supabase setup
+
+This project starts with a fresh Supabase store; existing WordPress products,
+orders, and customer passwords are not imported.
+
+1. Create a Supabase project and open its SQL Editor.
+2. Run [`supabase/schema.sql`](./supabase/schema.sql) once to create the catalog,
+   orders, access policies, seed categories/tags, and public product-image bucket.
+   For an existing project, run any new SQL files in `supabase/migrations/` as
+   they are added.
+3. Add these environment variables to `.env.local` and the production host:
+
+   ```dotenv
+   NEXT_PUBLIC_SUPABASE_URL=
+   NEXT_PUBLIC_SUPABASE_ANON_KEY=
+   SUPABASE_SERVICE_ROLE_KEY=
+   NEXT_PUBLIC_BASE_URL=https://www.simplyvictoria1.com
+   STRIPE_SECRET_KEY=
+   STRIPE_WEBHOOK_SECRET=
+   ```
+
+   Keep the service-role key and Stripe secrets server-side; never prefix them
+   with `NEXT_PUBLIC_` or commit them.
+4. Enable email/password sign-in in Supabase Auth and configure the site URLs
+   and email-confirmation behavior for local development and production.
+5. Create a user through the registration page, then promote the intended store
+   administrator in the Supabase SQL Editor:
+
+   ```sql
+   update auth.users
+   set raw_app_meta_data =
+     coalesce(raw_app_meta_data, '{}'::jsonb) || '{"role":"admin"}'::jsonb
+   where email = 'admin@example.com';
+   ```
+
+   Sign out and back in after changing the role so the user's access token
+   contains the updated app metadata.
+6. Configure a Stripe webhook at
+   `https://your-store-domain/api/stripe/webhook` for
+   `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
+   and `checkout.session.expired`, then add its signing secret as
+   `STRIPE_WEBHOOK_SECRET`.
+
+The admin page manages products, categories/tags, product images, and shared
+storefront images. The first admin creates the fresh catalog; bank-transfer
+orders remain pending until handled manually.
+
+To import a WooCommerce product CSV into the configured Supabase project, run:
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+node scripts/seed-catalog.mjs /path/to/woocommerce-export.csv
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+The importer matches existing products by SKU and preserves existing product
+images. CSV image URLs are not copied; ensure they are accessible and upload
+images separately through the admin page.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Public product and storefront-image data is cached briefly and refreshed after
+admin updates. Account, order, checkout, and admin responses are not shared or
+cached. Scroll reveals use CSS scroll-driven animations where supported and
+respect the browser's reduced-motion preference.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Development
 
-## Learn More
+```bash
+npm install
+npm run dev
+```
 
-To learn more about Next.js, take a look at the following resources:
+Open [http://localhost:3000](http://localhost:3000).
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Deployment
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Configure the same environment variables on the deployment host and set
+`NEXT_PUBLIC_BASE_URL` to the canonical storefront origin.

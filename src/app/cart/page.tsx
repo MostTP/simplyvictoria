@@ -69,11 +69,15 @@ export default function CartPage() {
                     className="flex flex-col gap-4 rounded-xl border border-cream-200 bg-cream-50/60 p-4 transition-colors hover:border-gold-400/40 sm:flex-row sm:items-center"
                   >
                     <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded-lg border border-cream-200 bg-white sm:h-20 sm:w-20">
-                      <img
-                        src={item.product.image}
-                        alt={item.product.name}
-                        className="h-full w-full object-cover"
-                      />
+                      {item.product.image ? (
+                        <img
+                          src={item.product.image}
+                          alt={item.product.name}
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <div className="h-full w-full bg-gradient-to-br from-cream-100 to-gold-100" />
+                      )}
                     </div>
 
                     <div className="flex flex-1 flex-col gap-2">

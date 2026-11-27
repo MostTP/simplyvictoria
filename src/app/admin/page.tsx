@@ -8,12 +8,15 @@ import {
   Plus,
   Save,
   Search,
+  Tag,
   Trash2,
   Upload,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { productTagNames } from "@/lib/data";
+import { getSupabaseClient } from "@/lib/supabase/client";
 
 interface MediaImage {
   id: number;
@@ -24,6 +27,13 @@ interface MediaImage {
 interface ProductTerm {
   id: number;
   name: string;
+}
+
+interface AdminTag extends ProductTerm {
+  slug: string;
+  imageId: number | null;
+  imageUrl: string | null;
+  imageAlt: string;
 }
 
 interface StoreProduct {
@@ -56,6 +66,17 @@ interface StorefrontImages {
   logoUrl: string;
   heroUrl: string;
   atelierUrl: string;
+}
+
+interface StoreOrder {
+  id: string;
+  email: string;
+  status: "pending" | "paid" | "processing" | "shipped" | "delivered" | "cancelled";
+  total: number;
+  currency: string;
+  date: string;
+  shippingAddress: Record<string, string>;
+  items: { name: string; quantity: number; total: number }[];
 }
 
 const emptyDraft: ProductDraft = {
@@ -104,10 +125,11 @@ export default function AdminPage() {
   const [accessState, setAccessState] = useState<"loading" | "ready" | "denied">("loading");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [activeTab, setActiveTab] = useState<"products" | "images">("products");
+  const [activeTab, setActiveTab] = useState<"products" | "tags" | "orders" | "images">("products");
   const [products, setProducts] = useState<StoreProduct[]>([]);
+  const [orders, setOrders] = useState<StoreOrder[]>([]);
   const [categories, setCategories] = useState<ProductTerm[]>([]);
-  const [tags, setTags] = useState<ProductTerm[]>([]);
+  const [tags, setTags] = useState<AdminTag[]>([]);
   const [draft, setDraft] = useState<ProductDraft>(emptyDraft);
   const [siteImages, setSiteImages] = useState<StorefrontImages>(defaultImages);
   const [search, setSearch] = useState("");
@@ -115,20 +137,24 @@ export default function AdminPage() {
   const [uploading, setUploading] = useState(false);
 
   useEffect(() => {
-    const token = window.localStorage.getItem("jwt_token");
-    if (!token) {
-      router.replace("/login?redirect=%2Fadmin");
-      return;
-    }
-    tokenRef.current = token;
-
     async function loadAdminData() {
       try {
+        const { data: sessionData, error: sessionError } =
+          await getSupabaseClient().auth.getSession();
+        if (sessionError) throw sessionError;
+        const token = sessionData.session?.access_token;
+        if (!token) {
+          router.replace("/login?redirect=%2Fadmin");
+          return;
+        }
+        tokenRef.current = token;
+
         const headers = { Authorization: `Bearer ${token}` };
-        const [sessionResponse, productResponse, imageResponse] = await Promise.all([
+        const [sessionResponse, productResponse, imageResponse, orderResponse] = await Promise.all([
           fetch("/api/admin/session", { headers }),
           fetch("/api/admin/products", { headers }),
           fetch("/api/admin/site-images", { headers }),
+          fetch("/api/admin/orders", { headers }),
         ]);
 
         if (!sessionResponse.ok) {
@@ -142,11 +168,14 @@ export default function AdminPage() {
         if (!productResponse.ok) throw new Error(productsResult.error || "Unable to load products.");
         const imagesResult = await imageResponse.json();
         if (!imageResponse.ok) throw new Error(imagesResult.error || "Unable to load site images.");
+        const ordersResult = await orderResponse.json();
+        if (!orderResponse.ok) throw new Error(ordersResult.error || "Unable to load orders.");
 
         setProducts(productsResult.products);
         setCategories(productsResult.categories);
         setTags(productsResult.tags);
         setSiteImages(imagesResult);
+        setOrders(ordersResult);
         setAccessState("ready");
       } catch (loadError) {
         setError(loadError instanceof Error ? loadError.message : "Unable to load admin data.");
@@ -182,7 +211,7 @@ export default function AdminPage() {
         uploaded.push({ id: image.id, src: image.url, alt: image.alt || file.name });
       }
       setDraft((current) => ({ ...current, images: [...current.images, ...uploaded] }));
-      setNotice(`${uploaded.length} image${uploaded.length === 1 ? "" : "s"} uploaded to WordPress.`);
+      setNotice(`${uploaded.length} image${uploaded.length === 1 ? "" : "s"} uploaded to Supabase.`);
     } catch (uploadError) {
       setError(uploadError instanceof Error ? uploadError.message : "Image upload failed.");
     } finally {
@@ -203,6 +232,68 @@ export default function AdminPage() {
       setError(uploadError instanceof Error ? uploadError.message : "Image upload failed.");
     } finally {
       setUploading(false);
+    }
+  }
+
+  async function persistTagImage(tagId: number, imageId: number | null) {
+    const response = await fetch("/api/admin/tags", {
+      method: "PUT",
+      headers: {
+        Authorization: `Bearer ${tokenRef.current}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ tagId, imageId }),
+    });
+    const result = await response.json().catch(() => null);
+    if (!response.ok) throw new Error(result?.error || "Unable to save tag image.");
+  }
+
+  async function uploadTagImage(tag: AdminTag, file: File | undefined) {
+    if (!file) return;
+    setError("");
+    setNotice("");
+    setUploading(true);
+    try {
+      const image = await uploadImage(file);
+      await persistTagImage(tag.id, image.id);
+      setTags((current) =>
+        current.map((item) =>
+          item.id === tag.id
+            ? {
+                ...item,
+                imageId: image.id,
+                imageUrl: image.url,
+                imageAlt: image.alt || file.name || item.name,
+              }
+            : item
+        )
+      );
+      setNotice(`${tag.name} tag cover saved.`);
+    } catch (uploadError) {
+      setError(uploadError instanceof Error ? uploadError.message : "Image upload failed.");
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function removeTagImage(tag: AdminTag) {
+    setError("");
+    setNotice("");
+    setSaving(true);
+    try {
+      await persistTagImage(tag.id, null);
+      setTags((current) =>
+        current.map((item) =>
+          item.id === tag.id
+            ? { ...item, imageId: null, imageUrl: null, imageAlt: item.name }
+            : item
+        )
+      );
+      setNotice(`${tag.name} tag cover removed.`);
+    } catch (removeError) {
+      setError(removeError instanceof Error ? removeError.message : "Unable to remove tag image.");
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -290,6 +381,29 @@ export default function AdminPage() {
     }
   }
 
+  async function updateOrderStatus(orderId: string, status: StoreOrder["status"]) {
+    setError("");
+    setNotice("");
+    try {
+      const response = await fetch("/api/admin/orders", {
+        method: "PATCH",
+        headers: {
+          Authorization: `Bearer ${tokenRef.current}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ id: orderId, status }),
+      });
+      const result = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(result?.error || "Unable to update order.");
+      setOrders((current) =>
+        current.map((order) => order.id === orderId ? { ...order, status } : order)
+      );
+      setNotice("Order status updated.");
+    } catch (updateError) {
+      setError(updateError instanceof Error ? updateError.message : "Unable to update order.");
+    }
+  }
+
   const filteredProducts = products.filter((product) =>
     `${product.name} ${product.sku}`.toLowerCase().includes(search.toLowerCase())
   );
@@ -326,6 +440,20 @@ export default function AdminPage() {
             className={`inline-flex h-9 items-center gap-2 rounded-md px-3 text-sm font-medium transition-colors ${activeTab === "products" ? "bg-ink-900 text-white" : "text-ink-600 hover:bg-cream-100"}`}
           >
             <Package className="size-4" /> Products
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("tags")}
+            className={`inline-flex h-9 items-center gap-2 rounded-md px-3 text-sm font-medium transition-colors ${activeTab === "tags" ? "bg-ink-900 text-white" : "text-ink-600 hover:bg-cream-100"}`}
+          >
+            <Tag className="size-4" /> Tag images
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("orders")}
+            className={`inline-flex h-9 items-center gap-2 rounded-md px-3 text-sm font-medium transition-colors ${activeTab === "orders" ? "bg-ink-900 text-white" : "text-ink-600 hover:bg-cream-100"}`}
+          >
+            <Package className="size-4" /> Orders
           </button>
           <button
             type="button"
@@ -468,13 +596,69 @@ export default function AdminPage() {
             </div>
           </form>
         </div>
-      ) : (
+      ) : activeTab === "tags" ? (
+        <section>
+          <div className="mb-6 border-b border-cream-200 pb-4">
+            <p className="text-xs font-medium tracking-widest text-gold-600 uppercase">Shop by designer</p>
+            <h2 className="mt-1 font-serif text-2xl font-semibold text-ink-900">Tag cover images</h2>
+            <p className="mt-1 text-sm text-ink-600">Upload a dedicated image for each designer card. Without one, the storefront uses a tagged product image.</p>
+          </div>
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {productTagNames.map((name) => {
+              const tag = tags.find((item) => item.name.toLowerCase() === name.toLowerCase());
+              if (!tag) return null;
+              return (
+                <article key={tag.id} className="overflow-hidden rounded-lg border border-cream-300 bg-white">
+                  <div className="aspect-[4/3] bg-cream-100">
+                    {tag.imageUrl ? (
+                      <img src={tag.imageUrl} alt={tag.imageAlt} className="size-full object-cover" />
+                    ) : (
+                      <div className="flex size-full items-center justify-center text-sm text-ink-500">
+                        No tag cover uploaded
+                      </div>
+                    )}
+                  </div>
+                  <div className="space-y-3 p-4">
+                    <h3 className="font-serif text-lg font-semibold text-ink-900">{tag.name}</h3>
+                    <div className="flex flex-wrap gap-2">
+                      <label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-md border border-cream-300 bg-white px-3 text-sm font-medium text-ink-700 transition-colors hover:bg-cream-100">
+                        <Upload className="size-4" /> {uploading ? "Uploading..." : tag.imageUrl ? "Replace cover" : "Upload cover"}
+                        <input
+                          type="file"
+                          accept="image/*"
+                          disabled={uploading || saving}
+                          className="sr-only"
+                          onChange={(event) => {
+                            void uploadTagImage(tag, event.currentTarget.files?.[0]);
+                            event.currentTarget.value = "";
+                          }}
+                        />
+                      </label>
+                      {tag.imageUrl && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={saving || uploading}
+                          onClick={() => void removeTagImage(tag)}
+                        >
+                          <Trash2 className="size-4" /> Remove
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      ) : activeTab === "images" ? (
         <form onSubmit={saveSiteImages} className="max-w-5xl">
           <div className="mb-6 flex flex-wrap items-end justify-between gap-4 border-b border-cream-200 pb-4">
             <div>
               <p className="text-xs font-medium tracking-widest text-gold-600 uppercase">Shared artwork</p>
               <h2 className="mt-1 font-serif text-2xl font-semibold text-ink-900">Storefront images</h2>
-              <p className="mt-1 text-sm text-ink-600">Upload once to WordPress Media, then publish the selected images across the site.</p>
+              <p className="mt-1 text-sm text-ink-600">Upload once to Supabase Storage, then publish the selected images across the site.</p>
             </div>
             <Button type="submit" disabled={saving || uploading}><Save className="size-4" /> {saving ? "Saving..." : "Save site images"}</Button>
           </div>
@@ -502,6 +686,62 @@ export default function AdminPage() {
             ))}
           </div>
         </form>
+      ) : (
+        <section>
+          <div className="mb-6 border-b border-cream-200 pb-4">
+            <p className="text-xs font-medium tracking-widest text-gold-600 uppercase">Fulfilment</p>
+            <h2 className="mt-1 font-serif text-2xl font-semibold text-ink-900">Orders</h2>
+          </div>
+          {orders.length === 0 ? (
+            <p className="rounded-md border border-cream-300 bg-white p-8 text-center text-sm text-ink-600">
+              No orders yet.
+            </p>
+          ) : (
+            <div className="space-y-4">
+              {orders.map((order) => (
+                <article key={order.id} className="rounded-lg border border-cream-300 bg-white p-5">
+                  <div className="flex flex-wrap items-start justify-between gap-4">
+                    <div>
+                      <h3 className="font-medium text-ink-900">{order.id}</h3>
+                      <p className="mt-1 text-sm text-ink-600">{order.email}</p>
+                      <p className="mt-1 text-xs text-ink-500">
+                        {new Date(order.date).toLocaleString()} · £{order.total.toFixed(2)}
+                      </p>
+                    </div>
+                    <select
+                      aria-label={`Status for order ${order.id}`}
+                      value={order.status}
+                      onChange={(event) => {
+                        const nextStatus = event.target.value as StoreOrder["status"];
+                        void updateOrderStatus(order.id, nextStatus);
+                      }}
+                      className="h-9 rounded-md border border-cream-300 bg-white px-2 text-sm text-ink-700"
+                    >
+                      {["pending", "paid", "processing", "shipped", "delivered", "cancelled"].map((status) => (
+                        <option key={status} value={status}>{status}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <ul className="mt-4 space-y-1 border-t border-cream-200 pt-3 text-sm text-ink-700">
+                    {order.items.map((item, index) => (
+                      <li key={`${order.id}-${index}`} className="flex justify-between gap-3">
+                        <span>{item.name} × {item.quantity}</span>
+                        <span>£{item.total.toFixed(2)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="mt-3 text-xs leading-relaxed text-ink-500">
+                    {[
+                      order.shippingAddress.address_1,
+                      order.shippingAddress.city,
+                      order.shippingAddress.postcode,
+                    ].filter(Boolean).join(", ")}
+                  </p>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
       )}
     </section>
   );

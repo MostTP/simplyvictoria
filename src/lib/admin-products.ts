@@ -1,3 +1,9 @@
+import "server-only";
+
+import { revalidateTag } from "next/cache";
+import { getAdminStoreData } from "@/lib/supabase/store";
+import { createSupabaseAdminClient } from "@/lib/supabase/server";
+
 export function productPayload(body: Record<string, unknown>) {
   const name = typeof body.name === "string" ? body.name.trim() : "";
   const price = typeof body.price === "string" || typeof body.price === "number"
@@ -22,4 +28,35 @@ export function productPayload(body: Record<string, unknown>) {
     tags: ids(body.tagIds).map((id) => ({ id })),
     images: ids(body.imageIds).map((id) => ({ id })),
   };
+}
+
+export async function saveStoreProduct(
+  body: Record<string, unknown>,
+  productId: number | null
+) {
+  const payload = productPayload(body);
+  const { data, error } = await createSupabaseAdminClient().rpc(
+    "save_store_product",
+    {
+      p_id: productId,
+      p_name: payload.name,
+      p_sku: payload.sku,
+      p_price: Number(payload.regular_price),
+      p_description: payload.description,
+      p_short_description: payload.short_description,
+      p_status: payload.status === "publish" ? "published" : "draft",
+      p_category_ids: payload.categories.map(({ id }) => id),
+      p_tag_ids: payload.tags.map(({ id }) => id),
+      p_media_ids: payload.images.map(({ id }) => id),
+    }
+  );
+
+  if (error) throw new Error(`Unable to save product: ${error.message}`);
+  revalidateTag("products", { expire: 0 });
+
+  const saved = (await getAdminStoreData()).products.find(
+    (product) => product.id === Number(data)
+  );
+  if (!saved) throw new Error("The saved product could not be loaded.");
+  return saved;
 }

@@ -3,68 +3,26 @@ import { Button } from "@/components/ui/button";
 import { ProductCard } from "@/components/product-ard";
 import { ArrowRight, Sparkles, Truck, Shield, Heart } from "lucide-react";
 import { categories } from "@/lib/data";
-import { getStorefrontImages } from "@/lib/storefront-images";
+import {
+  defaultStorefrontImages,
+  getStorefrontImages,
+  type StorefrontImages,
+} from "@/lib/storefront-images";
+import { getPublishedProducts } from "@/lib/supabase/store";
+import type { Product } from "@/lib/data";
 
-const WP_BASE_URL =
-  process.env.NEXT_PUBLIC_WP_URL?.replace(/\/$/, "") || "https://simplyvictoria1.com";
-const GRAPHQL_URL =
-  process.env.NEXT_PUBLIC_WP_GRAPHQL_URL || `${WP_BASE_URL}/graphql`;
-
-const GET_HOMEPAGE_DATA = `
-  query GetHomepageData {
-    products(first: 4) {
-      nodes {
-        databaseId
-        name
-        slug
-        shortDescription
-        description
-        image { sourceUrl altText }
-        productCategories { nodes { name slug } }
-        ... on SimpleProduct { price attributes { nodes { name options } } }
-        ... on VariableProduct { price attributes { nodes { name options } } }
-      }
-    }
-  }
-`;
-
-export const revalidate = 60;
-
-interface WcProduct {
-  databaseId: number;
-  name: string;
-  slug: string;
-  shortDescription: string;
-  description: string;
-  price: string | null;
-  image: { sourceUrl: string; altText: string } | null;
-  productCategories: { nodes: { name: string; slug: string }[] };
-  attributes: { nodes: { name: string; options: string[] }[] };
-}
-type HomepageData = {
-  products: { nodes: WcProduct[] };
-};
-
-async function fetchHomepageData() {
-  const res = await fetch(GRAPHQL_URL, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ query: GET_HOMEPAGE_DATA }),
-    next: { revalidate: 60 },
-  });
-  if (!res.ok) throw new Error("Unable to load homepage data.");
-  const json = await res.json();
-  if (json.errors?.length) throw new Error(json.errors[0]?.message || "GraphQL error");
-  return json.data as HomepageData;
-}
+export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
-  const siteImages = await getStorefrontImages();
-  let data: HomepageData | null = null;
+  let siteImages: StorefrontImages = defaultStorefrontImages;
+  let products: Product[] = [];
   let errorMessage: string | null = null;
 
   try {
-    data = await fetchHomepageData();
+    [siteImages, products] = await Promise.all([
+      getStorefrontImages(),
+      getPublishedProducts(),
+    ]);
   } catch (error: unknown) {
     errorMessage =
       error && typeof error === "object" && "message" in error
@@ -84,30 +42,7 @@ export default async function HomePage() {
     );
   }
 
-  const products =
-    data?.products?.nodes.map((p) => {
-      const priceNum = parseFloat((p.price || "0").replace(/[^0-9.]/g, ""));
-      const colorAttr = p.attributes?.nodes?.find((a) =>
-        a.name.toLowerCase().includes("color")
-      );
-      const sizeAttr = p.attributes?.nodes?.find((a) =>
-        a.name.toLowerCase().includes("size")
-      );
-      return {
-        id: String(p.databaseId),
-        name: p.name,
-        price: priceNum,
-        image:
-          p.image?.sourceUrl ||
-          "https://placehold.co/600x750/f3ede3/8a8478?text=No+Image",
-        category: p.productCategories?.nodes?.[0]?.name || "General",
-        description: p.shortDescription || p.description || "",
-        colors: colorAttr?.options || [],
-        sizes: sizeAttr?.options || [],
-        occasion: p.productCategories?.nodes?.map((c) => c.name) || [],
-        rating: 4.8,
-      };
-    }) || [];
+  const featuredProducts = products.slice(0, 4);
 
   return (
     <div className="relative">
@@ -210,13 +145,12 @@ export default async function HomePage() {
           </Link>
         </div>
 
-        {products.length > 0 ? (
+        {featuredProducts.length > 0 ? (
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4 lg:gap-6">
-            {products.map((p, i) => (
+            {featuredProducts.map((p) => (
               <div
                 key={p.id}
-                className="animate-fade-up"
-                style={{ animationDelay: `${i * 100}ms` }}
+                className="scroll-reveal"
               >
                 <ProductCard product={p} />
               </div>
@@ -226,7 +160,7 @@ export default async function HomePage() {
           <div className="rounded-2xl border border-cream-300 bg-white py-20 text-center">
             <p className="font-serif text-lg text-ink-900">No products found.</p>
             <p className="mt-1 text-sm text-ink-500">
-              Add products in your WordPress admin to see them here.
+              Add products in store management to see them here.
             </p>
           </div>
         )}
@@ -247,12 +181,11 @@ export default async function HomePage() {
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-            {categories.map((cat, i) => (
+            {categories.map((cat) => (
               <Link
                 key={cat.id}
                 href={`/shop?category=${encodeURIComponent(cat.name)}`}
-                className="animate-fade-up group"
-                style={{ animationDelay: `${i * 100}ms` }}
+                className="group scroll-reveal"
               >
                 <div className="relative overflow-hidden rounded-2xl border border-cream-300 bg-white p-8 text-center shadow-sm transition-all duration-500 hover:-translate-y-1 hover:border-gold-400/60 hover:shadow-xl hover:shadow-gold-500/10">
                   <div className="glow-gold absolute inset-0 opacity-0 transition-opacity duration-500 group-hover:opacity-100" />
@@ -275,7 +208,7 @@ export default async function HomePage() {
 
       {/* ───────────── Craftsmanship ───────────── */}
       <section className="mx-auto max-w-7xl px-4 py-20 sm:px-6 lg:px-8 lg:py-28">
-        <div className="relative overflow-hidden rounded-3xl border border-cream-300 bg-white shadow-sm">
+        <div className="relative scroll-reveal overflow-hidden rounded-3xl border border-cream-300 bg-white shadow-sm">
           <div className="pattern-grid absolute inset-0 opacity-40" />
 
           <div className="relative grid items-center gap-10 p-8 sm:p-12 lg:grid-cols-2 lg:p-16">

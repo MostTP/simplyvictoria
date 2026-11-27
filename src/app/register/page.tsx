@@ -35,8 +35,8 @@ export default function RegisterPage() {
       await registerUser(username, email, password);
       setSuccess("Registration successful. Redirecting to login...");
       setTimeout(() => router.push("/login"), 1200);
-    } catch (err: any) {
-      setError(err.message || "Registration failed.");
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Registration failed.");
     } finally {
       setIsSubmitting(false);
     }
@@ -83,7 +83,7 @@ export default function RegisterPage() {
                   <User className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" />
                   <Input
                     className="border-cream-300 bg-cream-50/50 pl-10 text-ink-900 placeholder:text-ink-400 focus-visible:border-gold-500"
-                    placeholder="yourusername"
+                    placeholder="your username"
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
                     required

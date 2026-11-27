@@ -1,9 +1,8 @@
 "use client";
 
-import { useState, useMemo, Suspense } from "react";
+import { useState, useMemo, Suspense, useEffect } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { gql, useQuery } from "@apollo/client";
 import { ProductCard } from "@/components/product-ard";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Separator } from "@/components/ui/separator";
@@ -23,52 +22,21 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { ArrowLeft, Loader2, SlidersHorizontal, Tag, X } from "lucide-react";
-import { categories as categoryCatalog } from "@/lib/data";
+import {
+  categories as categoryCatalog,
+  productTagNames,
+  type Product,
+} from "@/lib/data";
+import { normalizeProductSearchQuery } from "@/lib/product-search";
 
-const productTagNames = ["ASAKE", "ABEKE", "AJOKE", "AGBEKE", "ALAKE", "ABEFE", "AYANFE"];
-
-const GET_PRODUCTS = gql`
-  query GetProducts {
-    products(first: 100) {
-      nodes {
-        databaseId
-        name
-        slug
-        shortDescription
-        description
-        image { sourceUrl altText }
-        galleryImages { nodes { sourceUrl altText } }
-        productCategories { nodes { name slug } }
-        productTags { nodes { name slug } }
-        ... on SimpleProduct {
-          price regularPrice salePrice onSale
-          attributes { nodes { name options } }
-        }
-        ... on VariableProduct {
-          price regularPrice salePrice onSale
-          attributes { nodes { name options } }
-        }
-      }
-    }
-  }
-`;
-
-interface WcAttribute { name: string; options: string[]; }
-interface WcProduct {
-  databaseId: number;
-  name: string;
-  slug: string;
-  shortDescription: string;
-  description: string;
-  price: string | null;
-  regularPrice: string | null;
-  salePrice: string | null;
-  onSale: boolean | null;
-  image: { sourceUrl: string; altText: string } | null;
-  galleryImages: { nodes: { sourceUrl: string; altText: string }[] };
-  productCategories: { nodes: { name: string; slug: string }[] };
-  productTags: { nodes: { name: string; slug: string }[] };
-  attributes: { nodes: WcAttribute[] };
+interface ShopProduct extends Product {
+  tags: {
+    id: number;
+    name: string;
+    slug: string;
+    imageUrl: string | null;
+    imageAlt: string;
+  }[];
 }
 
 const priceRanges = [
@@ -80,13 +48,40 @@ const priceRanges = [
 
 function ShopContent() {
   const searchParams = useSearchParams();
+  const [products, setProducts] = useState<ShopProduct[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const initialCategory = searchParams.get("category") || "";
+  const searchTerm = normalizeProductSearchQuery(searchParams.get("search") || "");
   const requestedTag = searchParams.get("tag") || "";
   const selectedTag = productTagNames.find(
     (tag) => tag.toLowerCase() === requestedTag.toLowerCase()
   );
 
-  const { data, loading, error } = useQuery<{ products: { nodes: WcProduct[] } }>(GET_PRODUCTS);
+  useEffect(() => {
+    let active = true;
+    fetch("/api/products")
+      .then(async (response) => {
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "Failed to load products.");
+        return result as ShopProduct[];
+      })
+      .then((result) => {
+        if (active) setProducts(result);
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setLoadError(error instanceof Error ? error.message : "Failed to load products.");
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const [selectedCategories, setSelectedCategories] = useState<string[]>(
     initialCategory ? [initialCategory] : []
@@ -94,36 +89,12 @@ function ShopContent() {
   const [selectedPrices, setSelectedPrices] = useState<string[]>([]);
   const [sort, setSort] = useState("featured");
 
-  const rawProducts: WcProduct[] = data?.products?.nodes || [];
-
-  const products = useMemo(() => {
-    return rawProducts.map((p) => {
-      const priceNum = parseFloat((p.price || "0").replace(/[^0-9.]/g, ""));
-      const colorAttr = p.attributes?.nodes?.find((a) =>
-        a.name.toLowerCase().includes("color")
-      );
-      const sizeAttr = p.attributes?.nodes?.find((a) =>
-        a.name.toLowerCase().includes("size")
-      );
-      return {
-        id: String(p.databaseId),
-        name: p.name,
-        price: priceNum,
-        image:
-          p.image?.sourceUrl ||
-          "https://placehold.co/600x750/f3ede3/8a8478?text=No+Image",
-        category: p.productCategories?.nodes?.[0]?.name || "General",
-        description: p.shortDescription || p.description || "",
-        colors: colorAttr?.options || [],
-        sizes: sizeAttr?.options || [],
-        occasion: p.productCategories?.nodes?.map((c) => c.name) || [],
-        tags: p.productTags?.nodes?.map((tag) => tag.name) || [],
-        rating: 4.8,
-      };
-    });
-  }, [rawProducts]);
-
-  const categories = categoryCatalog.map((category) => category.name);
+  const categories = [
+    ...new Set([
+      ...categoryCatalog.map((category) => category.name),
+      ...products.flatMap((product) => product.occasion),
+    ]),
+  ];
 
   const toggleCategory = (cat: string) => {
     setSelectedCategories((prev) =>
@@ -147,8 +118,13 @@ function ShopContent() {
 
     if (selectedTag) {
       result = result.filter((product) =>
-        product.tags.some((tag) => tag.toLowerCase() === selectedTag.toLowerCase())
+        product.tags.some((tag) => tag.name.toLowerCase() === selectedTag.toLowerCase())
       );
+    }
+
+    if (searchTerm) {
+      const query = searchTerm.toLowerCase();
+      result = result.filter((product) => product.name.toLowerCase().includes(query));
     }
 
     if (selectedCategories.length > 0) {
@@ -170,7 +146,7 @@ function ShopContent() {
     if (sort === "price-high") result.sort((a, b) => b.price - a.price);
 
     return result;
-  }, [products, selectedTag, selectedCategories, selectedPrices, sort]);
+  }, [products, selectedTag, searchTerm, selectedCategories, selectedPrices, sort]);
 
   if (loading) {
     return (
@@ -181,11 +157,11 @@ function ShopContent() {
     );
   }
 
-  if (error) {
+  if (loadError) {
     return (
       <div className="rounded-2xl border border-red-200 bg-red-50 py-20 text-center">
         <p className="font-medium text-red-600">Failed to load products.</p>
-        <p className="mt-2 text-sm text-red-500">{error.message}</p>
+        <p className="mt-2 text-sm text-red-500">{loadError}</p>
       </div>
     );
   }
@@ -193,7 +169,7 @@ function ShopContent() {
   const hasActiveFilters =
     selectedCategories.length > 0 || selectedPrices.length > 0;
 
-  if (!selectedTag && !initialCategory) {
+  if (!selectedTag && !initialCategory && !searchTerm) {
     return (
       <div>
         <div className="mb-8">
@@ -209,25 +185,27 @@ function ShopContent() {
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {productTagNames.map((tagName, index) => {
+          {productTagNames.map((tagName) => {
             const taggedProducts = products.filter((product) =>
-              product.tags.some((tag) => tag.toLowerCase() === tagName.toLowerCase())
+              product.tags.some((tag) => tag.name.toLowerCase() === tagName.toLowerCase())
             );
             const count = taggedProducts.length;
-            const coverImage = taggedProducts[0]?.image;
+            const tagImage = taggedProducts[0]?.tags.find(
+              (tag) => tag.name.toLowerCase() === tagName.toLowerCase()
+            );
+            const coverImage = tagImage?.imageUrl || taggedProducts[0]?.image;
 
             return (
               <Link
                 key={tagName}
                 href={`/shop?tag=${encodeURIComponent(tagName)}`}
-                className="group animate-fade-up"
-                style={{ animationDelay: `${index * 60}ms` }}
+                className="group scroll-reveal"
               >
                 <div className="relative aspect-[4/3] overflow-hidden rounded-xl border border-cream-300 bg-cream-200 shadow-sm transition-all duration-300 group-hover:-translate-y-1 group-hover:border-gold-400 group-hover:shadow-lg">
                   {coverImage && (
                     <img
                       src={coverImage}
-                      alt=""
+                      alt={tagImage?.imageUrl ? tagImage.imageAlt : ""}
                       loading="lazy"
                       className="absolute inset-0 size-full object-cover transition-transform duration-700 group-hover:scale-105"
                     />
@@ -264,16 +242,26 @@ function ShopContent() {
             <ArrowLeft className="size-4" />
             All tags
           </Link>
+        ) : searchTerm ? (
+          <Link
+            href="/shop"
+            className="mb-4 inline-flex items-center gap-2 text-sm text-ink-500 transition-colors hover:text-gold-700"
+          >
+            <ArrowLeft className="size-4" />
+            Clear search
+          </Link>
         ) : (
           <p className="mb-1 text-xs font-medium tracking-[0.2em] text-gold-600 uppercase">
             The Collection
           </p>
         )}
         <h1 className="font-serif text-3xl font-bold text-ink-900 sm:text-4xl">
-          {selectedTag || "Shop by Category"}
+          {searchTerm ? "Search results" : selectedTag || "Shop by Category"}
         </h1>
         <p className="mt-2 max-w-2xl text-ink-600">
-          {selectedTag
+          {searchTerm
+            ? `Showing products matching “${searchTerm}”.`
+            : selectedTag
             ? `Pieces tagged ${selectedTag}`
             : "Browse handcrafted headpieces by category."}
         </p>
@@ -475,11 +463,10 @@ function ShopContent() {
 
         {filtered.length > 0 ? (
           <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-            {filtered.map((p, i) => (
+            {filtered.map((p) => (
               <div
                 key={p.id}
-                className="animate-fade-up"
-                style={{ animationDelay: `${i * 50}ms` }}
+                className="scroll-reveal"
               >
                 <ProductCard product={p} />
               </div>

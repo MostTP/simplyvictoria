@@ -1,11 +1,56 @@
 "use client";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { CheckCircle, Package, Home, Mail, Truck } from "lucide-react";
+import { getSupabaseClient } from "@/lib/supabase/client";
+
+interface OrderConfirmation {
+  id: string;
+  status: string;
+  total: number;
+  items: { name: string; quantity: number; total: number }[];
+}
 
 export default function ConfirmationPage() {
+  const [order, setOrder] = useState<OrderConfirmation | null>(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    async function loadOrder() {
+      const requestedOrderId = new URLSearchParams(window.location.search).get("order_id");
+      if (!requestedOrderId) {
+        setError("No order was provided.");
+        return;
+      }
+      try {
+        const { data, error: sessionError } =
+          await getSupabaseClient().auth.getSession();
+        if (sessionError) throw sessionError;
+        if (!data.session) throw new Error("Sign in to view your order.");
+
+        const response = await fetch(`/api/orders/${encodeURIComponent(requestedOrderId)}`, {
+          headers: { Authorization: `Bearer ${data.session.access_token}` },
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "Unable to load order.");
+        if (active) setOrder(result as OrderConfirmation);
+      } catch (loadError) {
+        if (active) {
+          setError(loadError instanceof Error ? loadError.message : "Unable to load order.");
+        }
+      }
+    }
+
+    void loadOrder();
+    return () => {
+      active = false;
+    };
+  }, []);
+
   return (
     <div className="relative mx-auto max-w-2xl px-4 py-16 text-center sm:px-6 lg:py-24">
       <div className="pattern-dots absolute inset-0 opacity-30" />
@@ -21,11 +66,16 @@ export default function ConfirmationPage() {
         </div>
 
         <h1 className="animate-fade-up stagger-1 font-serif text-3xl font-bold text-ink-900 sm:text-4xl">
-          Order Confirmed
+          {order?.status === "paid" ? "Order Confirmed" : "Order Received"}
         </h1>
         <p className="animate-fade-up stagger-2 mt-3 text-ink-600">
-          Thank you for your purchase. We&apos;ve sent a confirmation email to
-          your inbox.
+          {error
+            ? error
+            : order?.status === "paid"
+              ? "Thank you for your purchase. Your payment is confirmed."
+              : order
+                ? "Thank you. Your order has been received and is awaiting payment confirmation."
+                : "Loading your order details..."}
         </p>
 
         <Card className="animate-fade-up stagger-3 mt-10 border-cream-300 bg-white text-left shadow-sm">
@@ -41,7 +91,7 @@ export default function ConfirmationPage() {
               <div className="flex items-center justify-between">
                 <span className="text-ink-500">Order Number</span>
                 <span className="font-mono font-medium text-ink-900">
-                  #ORD-7850
+                  {order?.id || "—"}
                 </span>
               </div>
 
@@ -50,7 +100,7 @@ export default function ConfirmationPage() {
               <div className="flex items-center justify-between">
                 <span className="text-ink-500">Estimated Delivery</span>
                 <span className="font-medium text-ink-900">
-                  Aug 12 — Aug 15
+                  {order ? `£${order.total.toFixed(2)}` : "—"}
                 </span>
               </div>
 
@@ -60,7 +110,7 @@ export default function ConfirmationPage() {
                 <span className="text-ink-500">Status</span>
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-gold-50 px-3 py-1 text-xs font-medium text-gold-700 ring-1 ring-gold-200">
                   <span className="h-1.5 w-1.5 rounded-full bg-gold-500" />
-                  Processing
+                  {order?.status || "Loading"}
                 </span>
               </div>
             </div>
@@ -68,8 +118,8 @@ export default function ConfirmationPage() {
             <div className="mt-6 flex items-start gap-2 rounded-lg border border-cream-200 bg-cream-50 p-3 text-xs text-ink-600">
               <Mail className="mt-0.5 h-3.5 w-3.5 shrink-0 text-gold-600" />
               <span>
-                A confirmation email is on its way. Track updates from your
-                account page.
+                Order updates are available from your account page.
+                {order && ` ${order.items.length} product${order.items.length === 1 ? "" : "s"} in this order.`}
               </span>
             </div>
           </CardContent>

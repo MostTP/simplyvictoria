@@ -23,12 +23,21 @@ export function ProductCard({ product }: { product: Product }) {
     <Card className="group relative overflow-hidden border-cream-300 bg-white p-0 shadow-sm transition-all duration-500 hover:-translate-y-1 hover:border-gold-400/60 hover:shadow-xl hover:shadow-gold-500/10">
       <Link href={`/product/${product.id}`} className="block">
         <div className="relative aspect-[4/5] overflow-hidden bg-cream-200">
-          <img
-            src={product.image}
-            alt={product.name}
-            loading="lazy"
-            className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-110"
-          />
+          {product.image ? (
+            <img
+              src={product.image}
+              alt={product.name}
+              loading="lazy"
+              className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-110"
+            />
+          ) : (
+            <div className="flex h-full flex-col items-center justify-center gap-3 bg-gradient-to-br from-cream-200 to-gold-50 p-6 text-center">
+              <ShoppingBag className="size-8 text-gold-500/70" />
+              <span className="font-serif text-sm text-ink-500">
+                Photo coming soon
+              </span>
+            </div>
+          )}
 
           {/* Gradient overlay */}
           <div className="absolute inset-0 bg-gradient-to-t from-ink-950/40 via-transparent to-transparent opacity-0 transition-opacity duration-500 group-hover:opacity-100" />

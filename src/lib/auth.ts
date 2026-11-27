@@ -1,34 +1,17 @@
-const WP_BASE_URL =
-  process.env.NEXT_PUBLIC_WP_URL?.replace(/\/$/, "") || "https://simplyvictoria1.com";
-export const WP_API_URL = `${WP_BASE_URL}/wp-json`;
+import { getSupabaseClient } from "@/lib/supabase/client";
 
-export async function loginUser(username: string, password: string) {
-  const res = await fetch(`${WP_API_URL}/jwt-auth/v1/token`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ username, password }),
+export async function loginUser(email: string, password: string) {
+  const { data, error } = await getSupabaseClient().auth.signInWithPassword({
+    email,
+    password,
   });
-
-  if (!res.ok) {
-    const err = await res.json();
-    throw new Error(err.message || "Login failed");
-  }
-
-  const data = await res.json();
-  localStorage.setItem("jwt_token", data.token);
+  if (error) throw new Error(error.message);
   return data;
 }
 
 export async function validateToken() {
-  const token = localStorage.getItem("jwt_token");
-  if (!token) return false;
-
-  const res = await fetch(`${WP_API_URL}/jwt-auth/v1/token/validate`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${token}` },
-  });
-
-  return res.ok;
+  const { data, error } = await getSupabaseClient().auth.getUser();
+  return !error && Boolean(data.user);
 }
 
 export async function registerUser(
@@ -36,43 +19,30 @@ export async function registerUser(
   email: string,
   password: string
 ) {
-  const res = await fetch("/api/register", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ username, email, password }),
+  const { data, error } = await getSupabaseClient().auth.signUp({
+    email,
+    password,
+    options: { data: { username, full_name: username } },
   });
-
-  if (!res.ok) {
-    const err = await res.json().catch(() => null);
-
-    throw new Error(err?.error || err?.message || "Registration failed");
-  }
-
-  return res.json();
+  if (error) throw new Error(error.message);
+  return data;
 }
 
 export async function fetchCurrentUser() {
-  const token = localStorage.getItem("jwt_token");
-  if (!token) return null;
+  const { data, error } = await getSupabaseClient().auth.getUser();
+  if (error || !data.user) return null;
 
-  const res = await fetch(`${WP_API_URL}/wp/v2/users/me`, {
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
-    },
-  });
-
-  if (!res.ok) return null;
-  return res.json();
+  return {
+    ...data.user,
+    name:
+      data.user.user_metadata.full_name ||
+      data.user.user_metadata.username ||
+      data.user.email ||
+      "",
+  };
 }
 
-export function getAuthHeaders() {
-  const token = localStorage.getItem("jwt_token");
-  return token ? { Authorization: `Bearer ${token}` } : {};
-}
-
-export function logout() {
-  localStorage.removeItem("jwt_token");
+export async function logout() {
+  const { error } = await getSupabaseClient().auth.signOut();
+  if (error) throw new Error(error.message);
 }

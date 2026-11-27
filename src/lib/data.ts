@@ -132,6 +132,8 @@ export const categories: Category[] = [
   { id: "custom-headpieces", name: "Custom headpieces", description: "Victoria headpiece, made to order" },
 ];
 
+export const productTagNames = ["ASAKE", "ABEKE", "AJOKE", "AGBEKE", "ALAKE", "ABEFE", "AYANFE"];
+
 export const orders: Order[] = [
   { id: "ORD-7842", date: "2026-07-28", status: "delivered", total: 274, items: 2 },
   { id: "ORD-7841", date: "2026-07-15", status: "shipped", total: 189, items: 1 },

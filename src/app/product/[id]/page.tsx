@@ -1,9 +1,8 @@
 "use client";
 
 import { useParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { gql, useQuery } from "@apollo/client";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
@@ -18,70 +17,56 @@ import {
   Minus,
   Plus,
 } from "lucide-react";
+import type { Product } from "@/lib/data";
 
-const GET_PRODUCT = gql`
-  query GetProduct($id: ID!) {
-    product(id: $id, idType: DATABASE_ID) {
-      databaseId
-      name
-      slug
-      description
-      shortDescription
-      image { sourceUrl altText }
-      galleryImages { nodes { sourceUrl altText } }
-      productCategories { nodes { name slug } }
-      related(first: 4) {
-        nodes {
-          databaseId
-          name
-          slug
-          image { sourceUrl }
-          ... on SimpleProduct { price }
-          ... on VariableProduct { price }
-        }
-      }
-      ... on SimpleProduct {
-        price regularPrice salePrice onSale
-        attributes { nodes { name options } }
-      }
-      ... on VariableProduct {
-        price regularPrice salePrice onSale
-        attributes { nodes { name options } }
-      }
-    }
-  }
-`;
-
-interface WcProduct {
-  databaseId: number;
-  name: string;
-  slug: string;
-  description: string;
+interface ProductDetail extends Product {
+  images: { id: number; src: string; alt: string }[];
+  colors: string[];
+  sizes: string[];
   shortDescription: string;
-  price: string | null;
-  image: { sourceUrl: string; altText: string } | null;
-  galleryImages: { nodes: { sourceUrl: string; altText: string }[] };
-  productCategories: { nodes: { name: string; slug: string }[] };
-  attributes: { nodes: { name: string; options: string[] }[] };
-  related: { nodes: any[] };
+}
+
+interface ProductResponse {
+  product: ProductDetail;
+  relatedProducts: Product[];
 }
 
 export default function ProductPage() {
   const { id } = useParams();
   const { addItem } = useCart();
-
-  const { data, loading, error } = useQuery<{ product: WcProduct | null }>(
-    GET_PRODUCT,
-    {
-      variables: { id: String(id) },
-      skip: !id,
-    }
-  );
+  const [data, setData] = useState<ProductResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   const [selectedColor, setSelectedColor] = useState<string | undefined>();
   const [selectedSize, setSelectedSize] = useState<string | undefined>();
   const [quantity, setQuantity] = useState(1);
   const [mainImage, setMainImage] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch(`/api/products/${encodeURIComponent(String(id))}`)
+      .then(async (response) => {
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "Unable to load product.");
+        return result as ProductResponse;
+      })
+      .then((result) => {
+        if (active) setData(result);
+      })
+      .catch((loadError: unknown) => {
+        if (active) {
+          setError(loadError instanceof Error ? loadError.message : "Unable to load product.");
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [id]);
 
   if (loading) {
     return (
@@ -100,7 +85,7 @@ export default function ProductPage() {
             Product not found
           </p>
           <p className="mt-2 text-sm text-ink-500">
-            {error?.message || "This product may have been removed."}
+            {error || "This product may have been removed."}
           </p>
           <Link href="/shop" className="mt-8 inline-block">
             <Button className="bg-gold-500 text-white hover:bg-gold-600">
@@ -113,56 +98,31 @@ export default function ProductPage() {
   }
 
   const product = data.product;
-  const priceNum = parseFloat((product.price || "0").replace(/[^0-9.]/g, ""));
-  const colorAttr = product.attributes?.nodes?.find((a) =>
-    a.name.toLowerCase().includes("color")
-  );
-  const sizeAttr = product.attributes?.nodes?.find((a) =>
-    a.name.toLowerCase().includes("size")
-  );
-
-  const colors = colorAttr?.options || [];
-  const sizes = sizeAttr?.options || [];
-
-  const allImages = [
-    product.image?.sourceUrl,
-    ...(product.galleryImages?.nodes?.map((g) => g.sourceUrl) || []),
-  ].filter(Boolean) as string[];
+  const priceNum = product.price;
+  const colors = product.colors;
+  const sizes = product.sizes;
+  const allImages = product.images.map((image) => image.src);
 
   const currentImage =
     mainImage ||
     allImages[0] ||
-    "https://placehold.co/600x750/f3ede3/8a8478?text=No+Image";
+    product.image;
 
-  const relatedProducts =
-    product.related?.nodes?.map((p: any) => ({
-      id: String(p.databaseId),
-      name: p.name,
-      price: parseFloat((p.price || "0").replace(/[^0-9.]/g, "")),
-      image:
-        p.image?.sourceUrl ||
-        "https://placehold.co/600x750/f3ede3/8a8478?text=No+Image",
-      category: "General",
-      description: "",
-      colors: [],
-      sizes: [],
-      occasion: [],
-      rating: 4.8,
-    })) || [];
+  const relatedProducts = data.relatedProducts;
 
   const handleAddToCart = () => {
     addItem({
       product: {
-        id: String(product.databaseId),
+        id: product.id,
         name: product.name,
         price: priceNum,
-        image: product.image?.sourceUrl || "",
-        category: product.productCategories?.nodes?.[0]?.name || "General",
-        description: product.shortDescription || product.description || "",
+        image: product.image,
+        category: product.category,
+        description: product.description,
         colors,
         sizes,
-        occasion: product.productCategories?.nodes?.map((c) => c.name) || [],
-        rating: 4.8,
+        occasion: product.occasion,
+        rating: product.rating,
       },
       quantity,
       selectedColor,
@@ -187,11 +147,18 @@ export default function ProductPage() {
           {/* Images Column */}
           <div>
             <div className="relative overflow-hidden rounded-2xl border border-cream-300 bg-white shadow-sm">
-              <img
-                src={currentImage}
-                alt={product.name}
-                className="h-full w-full object-cover"
-              />
+              {currentImage ? (
+                <img
+                  src={currentImage}
+                  alt={product.name}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <div className="flex aspect-[4/5] flex-col items-center justify-center gap-3 bg-gradient-to-br from-cream-200 to-gold-50 p-6 text-center">
+                  <ShoppingBag className="size-10 text-gold-500/70" />
+                  <span className="font-serif text-ink-500">Photo coming soon</span>
+                </div>
+              )}
               {priceNum > 150 && (
                 <Badge className="absolute left-4 top-4 bg-gold-500 text-white">
                   Premium
@@ -213,7 +180,7 @@ export default function ProductPage() {
                   >
                     <img
                       src={src}
-                      alt={`${product.name} view ${idx + 1}`}
+                      alt={product.images[idx]?.alt || `${product.name} view ${idx + 1}`}
                       className="h-full w-full object-cover"
                     />
                   </button>
@@ -226,7 +193,7 @@ export default function ProductPage() {
           <div className="flex flex-col">
             <div className="flex flex-wrap items-center gap-3">
               <Badge className="bg-gold-50 text-gold-700 ring-1 ring-gold-200">
-                {product.productCategories?.nodes?.[0]?.name || "General"}
+                {product.category}
               </Badge>
               <div className="flex items-center gap-1 text-sm text-ink-500">
                 <Star className="h-3.5 w-3.5 fill-gold-500 text-gold-500" />
@@ -375,7 +342,9 @@ export default function ProductPage() {
             </div>
             <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
               {relatedProducts.map((p) => (
-                <ProductCard key={p.id} product={p} />
+                <div key={p.id} className="scroll-reveal">
+                  <ProductCard product={p} />
+                </div>
               ))}
             </div>
           </div>

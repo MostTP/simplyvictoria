@@ -1,6 +1,7 @@
 import "server-only";
 
-import { getWordPressApiUrl, getWordPressServiceHeaders } from "@/lib/admin-api";
+import { revalidateTag, unstable_cache } from "next/cache";
+import { createSupabaseAdminClient } from "@/lib/supabase/server";
 
 export interface StorefrontImages {
   logoUrl: string;
@@ -14,67 +15,39 @@ export const defaultStorefrontImages: StorefrontImages = {
   atelierUrl: "/hero.png",
 };
 
-const SETTINGS_PAGE_SLUG = "simplyvictoria-storefront-images";
+const getCachedStorefrontImages = unstable_cache(
+  async () => {
+  const { data, error } = await createSupabaseAdminClient()
+    .from("site_settings")
+    .select("value")
+    .eq("key", "storefront-images")
+    .maybeSingle<{ value: Partial<StorefrontImages> }>();
 
-function parseImages(content: string | undefined): StorefrontImages {
-  if (!content) return defaultStorefrontImages;
-  try {
-    const saved = JSON.parse(content) as Partial<StorefrontImages>;
-    return {
-      logoUrl: typeof saved.logoUrl === "string" ? saved.logoUrl : defaultStorefrontImages.logoUrl,
-      heroUrl: typeof saved.heroUrl === "string" ? saved.heroUrl : defaultStorefrontImages.heroUrl,
-      atelierUrl: typeof saved.atelierUrl === "string" ? saved.atelierUrl : defaultStorefrontImages.atelierUrl,
-    };
-  } catch {
-    return defaultStorefrontImages;
-  }
-}
+  if (error) throw new Error(`Unable to load storefront image settings: ${error.message}`);
+  if (!data) return defaultStorefrontImages;
+
+  return {
+    logoUrl: data.value.logoUrl || defaultStorefrontImages.logoUrl,
+    heroUrl: data.value.heroUrl || defaultStorefrontImages.heroUrl,
+    atelierUrl: data.value.atelierUrl || defaultStorefrontImages.atelierUrl,
+  };
+  },
+  ["storefront-images"],
+  { revalidate: 3600, tags: ["storefront-images"] }
+);
 
 export async function getStorefrontImages() {
-  const headers = getWordPressServiceHeaders();
-  if (!headers) return defaultStorefrontImages;
-
-  try {
-    const response = await fetch(
-      `${getWordPressApiUrl()}/pages?slug=${SETTINGS_PAGE_SLUG}&status=private&context=edit`,
-      { headers, cache: "no-store" }
-    );
-    if (!response.ok) return defaultStorefrontImages;
-    const pages = await response.json();
-    return parseImages(pages[0]?.content?.raw || pages[0]?.content?.rendered);
-  } catch {
-    return defaultStorefrontImages;
-  }
+  return getCachedStorefrontImages();
 }
 
 export async function saveStorefrontImages(images: StorefrontImages) {
-  const headers = getWordPressServiceHeaders();
-  if (!headers) throw new Error("WordPress admin credentials are not configured.");
+  const { error } = await createSupabaseAdminClient()
+    .from("site_settings")
+    .upsert({ key: "storefront-images", value: images });
 
-  const pagesUrl = `${getWordPressApiUrl()}/pages?slug=${SETTINGS_PAGE_SLUG}&status=private&context=edit`;
-  const existingResponse = await fetch(pagesUrl, { headers, cache: "no-store" });
-  const existing = await existingResponse.json().catch(() => null);
-  if (!existingResponse.ok) {
-    throw new Error(existing?.message || "Unable to load the storefront image settings page.");
+  if (error) {
+    throw new Error(`Unable to save storefront image settings: ${error.message}`);
   }
 
-  const page = Array.isArray(existing) ? existing[0] : null;
-  const target = page
-    ? `${getWordPressApiUrl()}/pages/${page.id}`
-    : `${getWordPressApiUrl()}/pages`;
-  const response = await fetch(target, {
-    method: "POST",
-    headers: { ...headers, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      title: "Storefront Image Settings",
-      slug: SETTINGS_PAGE_SLUG,
-      status: "private",
-      content: JSON.stringify(images),
-    }),
-    cache: "no-store",
-  });
-  const result = await response.json().catch(() => null);
-  if (!response.ok) {
-    throw new Error(result?.message || "Unable to save storefront image settings.");
-  }
+  revalidateTag("storefront-images", { expire: 0 });
 }

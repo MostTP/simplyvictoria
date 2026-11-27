@@ -6,7 +6,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { Separator } from "@/components/ui/separator";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -16,23 +16,34 @@ import {
   Package,
   LogOut,
   Loader2,
-  Plus,
-  Pencil,
-  Trash2,
 } from "lucide-react";
 import {
   validateToken,
   fetchCurrentUser,
   logout,
-  WP_API_URL,
 } from "@/lib/auth";
-import { fetchUserOrders } from "@/lib/woo";
+import { fetchUserOrders } from "@/lib/commerce";
+import { getSupabaseClient } from "@/lib/supabase/client";
+
+interface AccountUser {
+  id: string;
+  name: string;
+  email?: string;
+}
+
+interface AccountOrder {
+  id: string;
+  date: string;
+  status: string;
+  total: number;
+  items: number;
+}
 
 export default function AccountPage() {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState("orders");
-  const [user, setUser] = useState<any>(null);
-  const [orders, setOrders] = useState<any[]>([]);
+  const [user, setUser] = useState<AccountUser | null>(null);
+  const [orders, setOrders] = useState<AccountOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -62,11 +73,8 @@ export default function AccountPage() {
       setUser(userData);
 
       try {
-        const token = localStorage.getItem("jwt_token");
-        if (token) {
-          const userOrders = await fetchUserOrders(token);
-          setOrders(userOrders);
-        }
+        const userOrders = await fetchUserOrders();
+        setOrders(userOrders);
       } catch (error) {
         console.error("Failed to load orders", error);
       }
@@ -90,28 +98,16 @@ export default function AccountPage() {
     const formData = new FormData(form);
     const name = formData.get("name") as string;
 
-    const token = localStorage.getItem("jwt_token");
-    if (!token) return;
-
     try {
-      const res = await fetch(`${WP_API_URL}/wp/v2/users/me`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ name }),
+      const { data, error } = await getSupabaseClient().auth.updateUser({
+        data: { full_name: name },
       });
-
-      if (res.ok) {
-        const updated = await res.json();
-        setUser(updated);
-        alert("Settings saved!");
-      } else {
-        alert("Failed to save settings.");
-      }
-    } catch {
-      alert("Something went wrong.");
+      if (error) throw error;
+      if (!data.user) throw new Error("Unable to load the updated profile.");
+      setUser({ ...data.user, name });
+      alert("Settings saved!");
+    } catch (error) {
+      alert(error instanceof Error ? error.message : "Something went wrong.");
     } finally {
       setIsSaving(false);
     }
@@ -272,55 +268,15 @@ export default function AccountPage() {
                 <h2 className="mb-6 font-serif text-xl font-semibold text-ink-900">
                   Saved Addresses
                 </h2>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <Card className="border-cream-300 bg-white shadow-sm">
-                    <CardContent className="p-5">
-                      <div className="mb-3 flex items-center gap-2">
-                        <MapPin className="h-4 w-4 text-gold-600" />
-                        <span className="font-medium text-ink-900">Home</span>
-                      </div>
-                      <p className="text-sm leading-relaxed text-ink-600">
-                        123 Main Street
-                        <br />
-                        London, SW1A 1AA
-                        <br />
-                        United Kingdom
-                      </p>
-                      <div className="mt-4 flex gap-2">
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="text-ink-500 hover:bg-cream-100 hover:text-gold-600"
-                        >
-                          <Pencil className="mr-1.5 h-3.5 w-3.5" />
-                          Edit
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="text-red-500 hover:bg-red-50 hover:text-red-600"
-                        >
-                          <Trash2 className="mr-1.5 h-3.5 w-3.5" />
-                          Delete
-                        </Button>
-                      </div>
-                    </CardContent>
-                  </Card>
-
-                  <Card className="border-dashed border-cream-400 bg-cream-50/40 shadow-sm transition-colors hover:border-gold-400 hover:bg-gold-50/30">
-                    <CardContent className="flex h-full min-h-[180px] flex-col items-center justify-center p-5 text-center">
-                      <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-full border border-gold-300 bg-gold-50">
-                        <Plus className="h-5 w-5 text-gold-600" />
-                      </div>
-                      <Button
-                        variant="ghost"
-                        className="text-ink-600 hover:bg-transparent hover:text-gold-600"
-                      >
-                        Add New Address
-                      </Button>
-                    </CardContent>
-                  </Card>
-                </div>
+                <Card className="border-cream-300 bg-white shadow-sm">
+                  <CardContent className="flex min-h-[160px] flex-col items-center justify-center p-8 text-center">
+                    <MapPin className="mb-3 h-8 w-8 text-gold-600" />
+                    <p className="font-medium text-ink-900">No saved addresses</p>
+                    <p className="mt-1 text-sm text-ink-500">
+                      Delivery details are collected securely at checkout and saved with each order.
+                    </p>
+                  </CardContent>
+                </Card>
               </TabsContent>
 
               {/* ── Settings ── */}

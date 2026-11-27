@@ -9,7 +9,7 @@ import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CreditCard, Truck, ChevronRight, Lock } from "lucide-react";
 import { useCart } from "@/lib/cart-context";
-import { createWooOrder } from "@/lib/woo";
+import { createStoreOrder } from "@/lib/commerce";
 
 export default function CheckoutPage() {
   const router = useRouter();
@@ -26,7 +26,7 @@ export default function CheckoutPage() {
     postcode: "",
     email: "",
   });
-  const [paymentMethod, setPaymentMethod] = useState("card");
+  const [paymentMethod, setPaymentMethod] = useState<"card" | "bacs">("card");
 
   const shipping = totalPrice > 100 ? 0 : 10;
   const tax = totalPrice * 0.08;
@@ -36,20 +36,13 @@ export default function CheckoutPage() {
     setIsPlacingOrder(true);
     setError("");
 
-    const token = localStorage.getItem("jwt_token");
-    if (!token) {
-      router.push("/login");
-      return;
-    }
-
     const itemsPayload = items.map((item) => ({
       productId: item.product.id,
       quantity: item.quantity,
     }));
 
     try {
-      const result: any = await createWooOrder(
-        token,
+      const result = await createStoreOrder(
         itemsPayload,
         billing,
         billing,
@@ -62,7 +55,7 @@ export default function CheckoutPage() {
       }
 
       clearCart();
-      router.push("/confirmation");
+      router.push(`/confirmation?order_id=${encodeURIComponent(result.orderId)}`);
     } catch (error: unknown) {
       const message =
         error && typeof error === "object" && "message" in error
@@ -292,37 +285,10 @@ export default function CheckoutPage() {
                     </div>
 
                     {paymentMethod === "card" && (
-                      <div className="space-y-4 rounded-xl border border-cream-200 bg-cream-50/50 p-4">
-                        <div className="space-y-2">
-                          <Label className="text-ink-700">Card Number</Label>
-                          <Input
-                            className="border-cream-300 bg-white text-ink-900 placeholder:text-ink-400 focus-visible:border-gold-500"
-                            placeholder="4242 4242 4242 4242"
-                          />
-                        </div>
-                        <div className="grid gap-4 sm:grid-cols-2">
-                          <div className="space-y-2">
-                            <Label className="text-ink-700">Expiry</Label>
-                            <Input
-                              className="border-cream-300 bg-white text-ink-900 placeholder:text-ink-400 focus-visible:border-gold-500"
-                              placeholder="MM/YY"
-                            />
-                          </div>
-                          <div className="space-y-2">
-                            <Label className="text-ink-700">CVC</Label>
-                            <Input
-                              className="border-cream-300 bg-white text-ink-900 placeholder:text-ink-400 focus-visible:border-gold-500"
-                              placeholder="123"
-                            />
-                          </div>
-                        </div>
-                        <div className="space-y-2">
-                          <Label className="text-ink-700">Name on Card</Label>
-                          <Input
-                            className="border-cream-300 bg-white text-ink-900 placeholder:text-ink-400 focus-visible:border-gold-500"
-                            placeholder="John Doe"
-                          />
-                        </div>
+                      <div className="rounded-xl border border-cream-200 bg-cream-50/50 p-4">
+                        <p className="text-sm text-ink-600">
+                          Card details are entered securely on Stripe&apos;s hosted checkout page.
+                        </p>
                       </div>
                     )}
 
@@ -387,11 +353,15 @@ export default function CheckoutPage() {
                       className="flex items-center gap-3"
                     >
                       <div className="h-12 w-12 shrink-0 overflow-hidden rounded-lg border border-cream-200 bg-cream-50">
-                        <img
-                          src={item.product.image}
-                          alt=""
-                          className="h-full w-full object-cover"
-                        />
+                        {item.product.image ? (
+                          <img
+                            src={item.product.image}
+                            alt=""
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          <div className="h-full w-full bg-gradient-to-br from-cream-100 to-gold-100" />
+                        )}
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="truncate text-sm font-medium text-ink-900">
