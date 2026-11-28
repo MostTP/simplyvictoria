@@ -350,7 +350,7 @@ function Breadcrumbs() {
   const pathname = usePathname();
   const segments = pathname.split("/").filter(Boolean);
 
-  if (segments.length === 0) return null;
+  if (segments.length === 0 || pathname === "/_not-found") return null;
 
   return (
     <div className="border-b border-cream-200 bg-cream-50/60">
