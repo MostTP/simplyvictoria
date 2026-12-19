@@ -35,7 +35,7 @@ export function Navbar() {
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchError, setSearchError] = useState("");
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const [logoUrl, setLogoUrl] = useState("/Simplyvictoria_Black_Logo.png");
+  const [logoUrl, setLogoUrl] = useState("/logo.png");
   const pathname = usePathname();
 
   useEffect(() => {
@@ -49,7 +49,16 @@ export function Navbar() {
     fetch("/api/storefront-images", { cache: "force-cache" })
       .then((response) => response.json())
       .then((images) => {
-        if (active && typeof images.logoUrl === "string") setLogoUrl(images.logoUrl);
+      if (
+        active &&
+        typeof images.logoUrl === "string" &&
+        ![
+          "/Simplyvictoria_Black_Logo.png",
+          "/Simplyvictoria_Gold_Emblem_Logo-removebg-preview.png",
+        ].includes(images.logoUrl)
+      ) {
+        setLogoUrl(images.logoUrl);
+      }
       })
       .catch(() => {});
 
@@ -130,9 +139,16 @@ export function Navbar() {
           <Link href="/" onClick={closeTransientMenus} className="group flex shrink-0 items-center gap-2">
             <img
               src={logoUrl}
-              alt="Simplyvictoria"
-              className="h-10 w-auto object-contain transition-transform duration-300 group-hover:scale-105 sm:h-12"
+              alt=""
+              onError={(event) => {
+                event.currentTarget.onerror = null;
+                event.currentTarget.src = "/logo.png";
+              }}
+              className="h-10 max-w-24 w-auto object-contain object-center transition-transform duration-300 group-hover:scale-105 sm:h-12 sm:max-w-32"
             />
+            <span className="font-serif text-lg font-semibold tracking-wide text-ink-900 sm:text-xl">
+              Simply Victoria
+            </span>
           </Link>
 
           {/* Desktop Nav */}

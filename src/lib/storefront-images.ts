@@ -10,7 +10,7 @@ export interface StorefrontImages {
 }
 
 export const defaultStorefrontImages: StorefrontImages = {
-  logoUrl: "/Simplyvictoria_Black_Logo.png",
+  logoUrl: "/logo.png",
   heroUrl: "/hero.png",
   atelierUrl: "/hero.png",
 };
@@ -26,8 +26,18 @@ const getCachedStorefrontImages = unstable_cache(
   if (error) throw new Error(`Unable to load storefront image settings: ${error.message}`);
   if (!data) return defaultStorefrontImages;
 
+  const savedLogoUrl = data.value.logoUrl;
+  const logoUrl =
+    savedLogoUrl &&
+    ![
+      "/Simplyvictoria_Black_Logo.png",
+      "/Simplyvictoria_Gold_Emblem_Logo-removebg-preview.png",
+    ].includes(savedLogoUrl)
+      ? savedLogoUrl
+      : defaultStorefrontImages.logoUrl;
+
   return {
-    logoUrl: data.value.logoUrl || defaultStorefrontImages.logoUrl,
+    logoUrl,
     heroUrl: data.value.heroUrl || defaultStorefrontImages.heroUrl,
     atelierUrl: data.value.atelierUrl || defaultStorefrontImages.atelierUrl,
   };

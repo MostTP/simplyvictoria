@@ -94,7 +94,7 @@ const emptyDraft: ProductDraft = {
 };
 
 const defaultImages: StorefrontImages = {
-  logoUrl: "/Simplyvictoria_Black_Logo.png",
+  logoUrl: "/logo.png",
   heroUrl: "/hero.png",
   atelierUrl: "/hero.png",
 };

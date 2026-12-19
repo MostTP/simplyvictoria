@@ -22,6 +22,9 @@ export const metadata = {
   title: "Victoria | Exquisite Fascinators & Headpieces",
   description:
     "Handcrafted fascinators, hatinators, and bridal headpieces. Made to order in London.",
+  icons: {
+    icon: "/favicon.ico",
+  },
   keywords: [
     "fascinators",
     "hatinators",
