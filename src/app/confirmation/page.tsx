@@ -35,6 +35,23 @@ export default function ConfirmationPage() {
         if (sessionError) throw sessionError;
         if (!data.session) throw new Error("Sign in to view your order.");
 
+        const searchParams = new URLSearchParams(window.location.search);
+        const transactionId = searchParams.get("transaction_id");
+        if (transactionId) {
+          const verificationResponse = await fetch("/api/checkout/verify", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${data.session.access_token}`,
+            },
+            body: JSON.stringify({ orderId: requestedOrderId, transactionId }),
+          });
+          const verificationResult = await verificationResponse.json();
+          if (!verificationResponse.ok) {
+            throw new Error(verificationResult.error || "Unable to verify payment.");
+          }
+        }
+
         const response = await fetch(`/api/orders/${encodeURIComponent(requestedOrderId)}`, {
           headers: { Authorization: `Bearer ${data.session.access_token}` },
         });

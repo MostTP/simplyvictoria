@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
+import { initializeFlutterwavePayment } from "@/lib/flutterwave";
 import { requireRequestUser } from "@/lib/supabase/auth";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
 
@@ -34,8 +35,9 @@ interface CheckoutOrder {
   id: string;
   customer_email: string;
   status: string;
-  shipping_total: string | number;
+  total: string | number;
   stripe_session_id: string | null;
+  flutterwave_payment_link: string | null;
   checkout_request_hash: string | null;
 }
 
@@ -110,21 +112,27 @@ async function findCheckoutOrder(
 ) {
   return supabase
     .from("orders")
-    .select("id, customer_email, status, shipping_total, stripe_session_id, checkout_request_hash")
+    .select("id, customer_email, status, total, stripe_session_id, flutterwave_payment_link, checkout_request_hash")
     .eq("user_id", userId)
     .eq("checkout_idempotency_key", idempotencyKey)
     .maybeSingle<CheckoutOrder>();
 }
 
-async function createOrReturnCheckoutSession(
+async function createOrReturnCheckout(
   supabase: ReturnType<typeof createSupabaseAdminClient>,
-  stripe: Stripe,
   order: CheckoutOrder,
-  userId: string,
   baseUrl: string
 ) {
   if (order.stripe_session_id) {
+    const stripeSecret = process.env.STRIPE_SECRET_KEY;
+    if (!stripeSecret) {
+      return NextResponse.json(
+        { error: "This order has a Stripe checkout in progress. Configure its legacy Stripe key to continue." },
+        { status: 503 }
+      );
+    }
     try {
+      const stripe = new Stripe(stripeSecret, { apiVersion: "2022-11-15" });
       const session = await stripe.checkout.sessions.retrieve(order.stripe_session_id);
       if (session.status === "expired") {
         return NextResponse.json(
@@ -136,10 +144,10 @@ async function createOrReturnCheckoutSession(
         );
       }
       if (session.status === "complete") {
-        return NextResponse.json({ orderId: order.id, sessionUrl: null });
+        return NextResponse.json({ orderId: order.id, paymentUrl: null });
       }
       if (session.url) {
-        return NextResponse.json({ orderId: order.id, sessionUrl: session.url });
+        return NextResponse.json({ orderId: order.id, paymentUrl: session.url });
       }
       return NextResponse.json(
         { error: "The existing Stripe checkout session has no URL." },
@@ -151,6 +159,10 @@ async function createOrReturnCheckoutSession(
         { status: 502 }
       );
     }
+  }
+
+  if (order.flutterwave_payment_link) {
+    return NextResponse.json({ orderId: order.id, paymentUrl: order.flutterwave_payment_link });
   }
 
   const { data: orderItems, error: orderItemsError } = await supabase
@@ -175,54 +187,26 @@ async function createOrReturnCheckoutSession(
     );
   }
 
-  const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = orderItems.map((item) => ({
-    price_data: {
-      currency: "gbp",
-      product_data: { name: item.product_name },
-      unit_amount: Math.round(Number(item.unit_price) * 100),
-    },
-    quantity: item.quantity,
-  }));
-  const shippingTotal = Number(order.shipping_total);
-  if (shippingTotal > 0) {
-    lineItems.push({
-      price_data: {
-        currency: "gbp",
-        product_data: { name: "Shipping" },
-        unit_amount: Math.round(shippingTotal * 100),
-      },
-      quantity: 1,
-    });
-  }
-
   try {
-    const session = await stripe.checkout.sessions.create(
-      {
-        payment_method_types: ["card"],
-        mode: "payment",
-        customer_email: order.customer_email,
-        client_reference_id: userId,
-        metadata: { order_id: order.id },
-        payment_intent_data: { metadata: { order_id: order.id } },
-        line_items: lineItems,
-        success_url: `${baseUrl}/confirmation?order_id=${order.id}&session_id={CHECKOUT_SESSION_ID}`,
-        cancel_url: `${baseUrl}/checkout`,
-      },
-      { idempotencyKey: `checkout-${order.id}` }
-    );
+    const paymentUrl = await initializeFlutterwavePayment({
+      orderId: order.id,
+      email: order.customer_email,
+      amount: Number(order.total),
+      baseUrl,
+    });
 
     const { error: updateError } = await supabase
       .from("orders")
-      .update({ stripe_session_id: session.id })
+      .update({ flutterwave_payment_link: paymentUrl })
       .eq("id", order.id);
-    if (updateError || !session.url) {
+    if (updateError) {
       return NextResponse.json(
-        { error: updateError?.message || "Stripe did not return a checkout URL." },
+        { error: updateError.message || "Unable to save the payment link." },
         { status: 502 }
       );
     }
 
-    return NextResponse.json({ orderId: order.id, sessionUrl: session.url });
+    return NextResponse.json({ orderId: order.id, paymentUrl });
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Unable to start secure checkout." },
@@ -278,14 +262,12 @@ export async function POST(request: Request) {
     );
   }
 
-  const stripeSecret = process.env.STRIPE_SECRET_KEY;
-  if (!stripeSecret) {
+  if (!process.env.FLUTTERWAVE_SECRET_KEY) {
     return NextResponse.json(
-      { error: "Stripe is not configured for card payments." },
+      { error: "Flutterwave is not configured for payments." },
       { status: 503 }
     );
   }
-  const stripe = new Stripe(stripeSecret, { apiVersion: "2022-11-15" });
   const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || new URL(request.url).origin;
   const billing = body.billing as Address;
   const shipping = body.shipping as Address;
@@ -318,13 +300,7 @@ export async function POST(request: Request) {
         { status: 409 }
       );
     }
-    return createOrReturnCheckoutSession(
-      supabase,
-      stripe,
-      existingOrder,
-      user.id,
-      baseUrl
-    );
+    return createOrReturnCheckout(supabase, existingOrder, baseUrl);
   }
 
   const productIds = [...quantities.keys()].map(Number);
@@ -390,7 +366,7 @@ export async function POST(request: Request) {
       billing_address: body.billing,
       shipping_address: body.shipping,
     })
-    .select("id, customer_email, status, shipping_total, stripe_session_id, checkout_request_hash")
+    .select("id, customer_email, status, total, stripe_session_id, flutterwave_payment_link, checkout_request_hash")
     .single();
 
   if (orderError?.code === "23505") {
@@ -414,13 +390,7 @@ export async function POST(request: Request) {
         { status: 409 }
       );
     }
-    return createOrReturnCheckoutSession(
-      supabase,
-      stripe,
-      concurrentOrder,
-      user.id,
-      baseUrl
-    );
+    return createOrReturnCheckout(supabase, concurrentOrder, baseUrl);
   }
   if (orderError || !order) {
     return NextResponse.json({ error: "Unable to save your order." }, { status: 503 });
@@ -441,5 +411,5 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Unable to save your order items." }, { status: 503 });
   }
 
-  return createOrReturnCheckoutSession(supabase, stripe, order, user.id, baseUrl);
+  return createOrReturnCheckout(supabase, order, baseUrl);
 }

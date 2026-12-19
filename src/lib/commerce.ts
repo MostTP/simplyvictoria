@@ -156,7 +156,7 @@ export async function createStoreOrder(
     }
     throw new Error(result?.error || "Unable to create order.");
   }
-  if (!result?.sessionUrl) {
+  if (!result?.paymentUrl) {
     clearCheckoutIdempotencyKey();
   }
   return result;

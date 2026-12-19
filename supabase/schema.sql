@@ -94,6 +94,8 @@ create table public.orders (
   billing_address jsonb not null,
   shipping_address jsonb not null,
   stripe_session_id text unique,
+  flutterwave_payment_link text,
+  flutterwave_transaction_id text unique,
   checkout_idempotency_key uuid,
   checkout_request_hash text,
   created_at timestamptz not null default now()

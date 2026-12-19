@@ -92,8 +92,8 @@ export default function CheckoutPage() {
         "card"
       );
 
-      if (result?.sessionUrl) {
-        window.location.href = result.sessionUrl;
+      if (result?.paymentUrl) {
+        window.location.href = result.paymentUrl;
         return;
       }
 
@@ -291,7 +291,7 @@ export default function CheckoutPage() {
 
                     <div className="rounded-xl border border-cream-200 bg-cream-50/50 p-4">
                       <p className="text-sm text-ink-600">
-                        Pay securely by card on Stripe&apos;s hosted checkout page.
+                        Pay securely through Flutterwave&apos;s hosted checkout.
                       </p>
                     </div>
 
